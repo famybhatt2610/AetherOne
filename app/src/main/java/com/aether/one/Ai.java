@@ -34,6 +34,8 @@ final class Ai {
             "openai", "claude-haiku-5-5", "gpt-4.1-mini", "gemini-2.5-flash", "llama-3.3-70b-versatile",
             "openrouter/auto", "deepseek-chat", "llama3.2"};
     static final String DEFAULT_IMAGE_MODEL = "gpt-image-1";
+    static final String FREE_LIMIT = "The free AI allows about one answer every 45 seconds. Please wait a moment, "
+            + "or press PHONE to add a free Pollinations key or another AI for unlimited answers.";
 
     static final class AiException extends Exception {
         AiException(String m) { super(m); }
@@ -146,6 +148,7 @@ final class Ai {
             body.put("referrer", "aether-one");
             r = Net.call("POST", base(), body.toString(), 40000, "content-type", "application/json");
         }
+        if (r.code == 402 || r.code == 429) throw new AiException(FREE_LIMIT);
         if (r.code < 400) {
             try {
                 String t = new JSONObject(r.body).getJSONArray("choices").getJSONObject(0)
@@ -161,7 +164,7 @@ final class Ai {
                 + "?model=openai&referrer=aether-one&system=" + java.net.URLEncoder.encode(sys, "UTF-8");
         if (!k.isEmpty()) url += "&key=" + java.net.URLEncoder.encode(k, "UTF-8");
         Net.Resp g = Net.call("GET", url, null, 40000);
-        if (g.code == 429) throw new AiException("The free AI is busy right now. Wait a few seconds and try again, or add your own AI in Setup.");
+        if (g.code == 402 || g.code == 429) throw new AiException(FREE_LIMIT);
         if (g.code >= 400 || g.body.trim().isEmpty() || g.body.trim().startsWith("{"))
             throw new AiException("The free AI isn't answering right now. Try again soon, or add another AI in Setup.");
         return cleanFree(g.body.trim());

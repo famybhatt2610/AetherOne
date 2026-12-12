@@ -13,7 +13,10 @@ ask()  { home; key KEYCODE_DPAD_RIGHT; key KEYCODE_DPAD_CENTER; sleep 2; typ "$1
 
 log "waiting for boot"
 adb wait-for-device
-for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 3; done
+for i in $(seq 1 200); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 3; done
+# The package manager can come up after boot_completed on slow Google TV images
+for i in $(seq 1 100); do adb shell pm path android 2>/dev/null | grep -q package: && break; sleep 3; done
+log "system ready"
 { echo "android=$(adb shell getprop ro.build.version.release)"; echo "sdk=$(adb shell getprop ro.build.version.sdk)";
   echo "model=$(adb shell getprop ro.product.model)"; echo "characteristics=$(adb shell getprop ro.build.characteristics)";
   adb shell pm list features | grep -iE "leanback|television"; } | tr -d '\r' > "$OUT/device.txt"
@@ -25,11 +28,16 @@ adb logcat -c
 log "installing"
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1
 adb shell pm grant $PKG android.permission.RECORD_AUDIO >> "$OUT/install.txt" 2>&1
-adb shell cmd package set-home-activity $PKG/.MainActivity >> "$OUT/install.txt" 2>&1
 cat "$OUT/install.txt"
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start_time.txt" 2>&1
-sleep 15
-shot 01_first_launch
+sleep 4; shot 01_first_launch
+sleep 6; shot 01b_home_app_prompt          # app asks Android to become the Home app
+adb shell uiautomator dump /sdcard/ui_prompt.xml >/dev/null 2>&1; adb pull /sdcard/ui_prompt.xml "$OUT/ui_home_prompt.xml" >/dev/null 2>&1
+key KEYCODE_BACK
+# accept the role from the shell (same as the user choosing Aether One)
+adb shell cmd role add-role-holder --user 0 android.app.role.HOME $PKG >> "$OUT/install.txt" 2>&1 || \
+  adb shell cmd package set-home-activity $PKG/.MainActivity >> "$OUT/install.txt" 2>&1
+sleep 8
 pss mem_1_home_idle
 
 log "HOME key -> should stay on Aether One"

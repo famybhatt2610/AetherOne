@@ -100,7 +100,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     private static final int TEXT = 0xFFE8F6FF, DIM = 0x99E8F6FF, FAINT = 0x66E8F6FF;
     private static final int CARD = 0x1AFFFFFF, CARD_ON = 0x30FFFFFF, STROKE = 0x22FFFFFF;
     private static final int TILE_W = 150, TILE_H = 84;
-    private static final int REQ_MIC = 7, REQ_SPEECH = 42;
+    private static final int REQ_MIC = 7, REQ_SPEECH = 42, REQ_HOME = 43;
     private static final long AMBIENT_MS = 5 * 60_000L, RELEASE_VOICE_MS = 10 * 60_000L;
     private static final String[] LANG_TAGS = {"auto", "en-IN", "en-GB", "hi-IN"};
     private static final String[] LANG_NAMES = {"Auto (TV language)", "English (India)", "English (UK)", "Hindi"};
@@ -203,6 +203,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             }
         }
         if (firstRun) {
+            ui.postDelayed(new Runnable() { @Override public void run() { askDefaultHome(false); } }, 5000);
             replyText.setText("Welcome! Free AI is ready — press TALK or ASK. Press PHONE to set up comfortably from your phone.");
         }
     }
@@ -871,6 +872,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         final CheckBox most = check(l, "Sort apps by most used", prefs.getBoolean("most_used", false));
         final CheckBox saver = check(l, "Clock screensaver after 5 minutes idle", prefs.getBoolean("saver", true));
         final CheckBox unhide = check(l, "Show all hidden apps again (" + hidden.size() + " hidden)", false);
+        final CheckBox makeHome = check(l, "Make Aether One the TV's Home screen (asks Android)", false);
         final EditText pin = field(l, "PIN to lock Setup (empty = no lock)", prefs.getString("pin", ""), true);
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
 
@@ -901,10 +903,31 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                             .apply();
                     if (unhide.isChecked()) { hidden.clear(); saveSets(); }
                     applySettings(cityChanged);
+                    if (makeHome.isChecked()) ui.postDelayed(() -> askDefaultHome(true), 600);
                     respond("Configuration saved, " + brain.title() + ".");
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Asks Android to make Aether One the TV's Home app (the system shows its own dialog). */
+    private void askDefaultHome(boolean userAsked) {
+        if (isFinishing()) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.app.role.RoleManager rm = getSystemService(android.app.role.RoleManager.class);
+                if (rm == null || !rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) throw new IllegalStateException();
+                if (rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) {
+                    if (userAsked) respond("Aether One is already your Home screen, " + brain.title() + ".");
+                    return;
+                }
+                startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), REQ_HOME);
+            } else {
+                startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+            }
+        } catch (Exception e) {
+            if (userAsked) respond("This TV doesn't let apps change the Home screen. Open Aether One from the apps row instead, or see the guide for the ADB method.");
+        }
     }
 
     /** Re-applies every setting after Setup or the phone page saved them. */
