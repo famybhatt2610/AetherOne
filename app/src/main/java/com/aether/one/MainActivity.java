@@ -146,6 +146,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     private TextView info, youText, replyText, footer, talkChip, modeChip, ambientClock, ambientInfo;
     private EditText search;
     private FrameLayout ambient;
+    private PhoneSetup phone;
+    private AlertDialog phoneDialog;
+    /** Increases whenever the user cancels, so late AI answers are ignored. */
+    private int requestSeq;
 
     // ================================================================== lifecycle
 
@@ -187,8 +191,19 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                 updateFooter();
             }
         });
-        if (prefs.getBoolean("greet", true)) {
-            ui.postDelayed(new Runnable() { @Override public void run() { respond(brain.greeting()); } }, 1700);
+        // Greet once per TV boot (Android may recreate the app after memory trimming).
+        long bootId = (System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 60_000L;
+        boolean firstRun = !prefs.contains("boot_id");
+        if (Math.abs(prefs.getLong("boot_id", -10) - bootId) > 1) {
+            prefs.edit().putLong("boot_id", bootId).apply();
+            if (prefs.getBoolean("greet", true)) {
+                ui.postDelayed(new Runnable() {
+                    @Override public void run() { if (hud.getState() == HudView.IDLE) respond(brain.greeting()); }
+                }, 1700);
+            }
+        }
+        if (firstRun) {
+            replyText.setText("Welcome! Free AI is ready — press TALK or ASK. Press PHONE to set up comfortably from your phone.");
         }
     }
 
@@ -241,7 +256,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
 
     @Override public void onBackPressed() {
         if (ambient.getVisibility() == View.VISIBLE) { hideAmbient(); return; }
-        if (hud.getState() != HudView.IDLE) { voice.cancel(); voice.stopSpeaking(); setIdle(); return; }
+        if (hud.getState() != HudView.IDLE) { requestSeq++; voice.cancel(); voice.stopSpeaking(); setIdle(); showReply("Cancelled.", false); return; }
         if (search.getText().length() > 0) search.setText("");
         else goHome();
     }
@@ -265,6 +280,9 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(pkgReceiver); } catch (Exception ignored) { }
+        if (phone != null) phone.stop();
+        ui.removeCallbacksAndMessages(null);   // timers, ticks, pending UI work
+        timers.clear();
         voice.release();
         io.shutdownNow();
         think.shutdownNow();
@@ -314,11 +332,13 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         hud.setState(HudView.THINKING);
         replyText.setTextColor(AMBER);
         replyText.setText("Processing…");
+        final int seq = ++requestSeq;
         think.execute(new Runnable() {
             @Override public void run() {
                 final Brain.Reply r = brain.handle(text);
                 ui.post(new Runnable() {
                     @Override public void run() {
+                        if (seq != requestSeq || isFinishing()) return;
                         respond(r.text);
                         if (r.image != null) makeImage(r.image);
                     }
@@ -391,13 +411,19 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         replyText.setTextColor(AMBER);
         replyText.setText("Creating image… (about 10–30 seconds)");
         final int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.75f);
+        final int seq = requestSeq;
         think.execute(new Runnable() {
             @Override public void run() {
                 try {
                     final Bitmap b = ai.image(prompt, max);
-                    ui.post(new Runnable() { @Override public void run() { showImage(b, prompt); } });
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            if (seq != requestSeq || isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) { b.recycle(); return; }
+                            showImage(b, prompt);
+                        }
+                    });
                 } catch (final Ai.AiException e) {
-                    ui.post(new Runnable() { @Override public void run() { respond(e.getMessage()); } });
+                    ui.post(new Runnable() { @Override public void run() { if (seq == requestSeq) respond(e.getMessage()); } });
                 }
             }
         });
@@ -438,7 +464,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         if (appRamMb > 0) sb.append("I'm using ").append(appRamMb).append(" megabytes of memory. ");
         if (memUsed >= 0) sb.append("TV memory is ").append(Math.round(memUsed * 100)).append(" percent used. ");
         sb.append("Network: ").append(netName().toLowerCase(Locale.ROOT)).append(". ");
-        sb.append(ai.ready() ? "AI core online with " + ai.name() + ". " : "AI core offline. ");
+        sb.append(ai.ready() ? "AI core online with " + ai.spokenName() + ". " : "AI core offline. ");
         sb.append(brain.homeSummary());
         return sb.toString();
     }
@@ -530,7 +556,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         chips.addView(chip("Image", false, v -> askImage()));
         modeChip = chip("Mode: " + Brain.MODES[brain.mode()], false, v -> pickMode());
         chips.addView(modeChip);
-        chips.addView(chip("Setup", false, v -> openSetup()));
+        chips.addView(chip("Phone", false, v -> withPin(this::openPhoneSetup)));
+        chips.addView(chip("Setup", false, v -> withPin(this::showSetup)));
         chips.addView(chip("Wi-Fi", false, v -> openIntent(new Intent(Settings.ACTION_WIFI_SETTINGS))));
         chips.addView(chip("Settings", false, v -> openIntent(new Intent(Settings.ACTION_SETTINGS))));
         right.addView(chipScroll);
@@ -791,16 +818,16 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         return f;
     }
 
-    private void openSetup() {
+    private void withPin(final Runnable next) {
         final String pin = prefs.getString("pin", "");
-        if (pin.isEmpty()) { showSetup(); return; }
+        if (pin.isEmpty()) { next.run(); return; }
         final EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this, R.style.AetherDialog)
                 .setTitle("ENTER PIN")
                 .setView(wrap(e))
                 .setPositiveButton("OK", (d, w) -> {
-                    if (pin.equals(e.getText().toString().trim())) showSetup(); else toast("Wrong PIN");
+                    if (pin.equals(e.getText().toString().trim())) next.run(); else toast("Wrong PIN");
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -819,11 +846,11 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         final Spinner lang = spinner(l, "Voice language", LANG_NAMES, indexOf(LANG_TAGS, prefs.getString("lang", "auto")));
 
         header(l, "AI");
-        final Spinner prov = spinner(l, "AI provider", Ai.NAMES, Ai.index(prefs.getString("ai_provider", "anthropic")));
-        final EditText key = field(l, "API key (not needed for local AI)", prefs.getString("ai_key", ""), true);
+        final Spinner prov = spinner(l, "AI provider (tip: the PHONE button makes keys easy to paste)", Ai.NAMES, Ai.index(prefs.getString("ai_provider", "free")));
+        final EditText key = field(l, "API key (not needed for Free AI or local AI)", prefs.getString("ai_key", ""), true);
         final EditText model = field(l, "Model (leave empty for the default)", prefs.getString("ai_model", ""), false);
         final EditText base = field(l, "Server address (only for local AI or a custom server)", prefs.getString("ai_base", ""), false);
-        final EditText imgKey = field(l, "OpenAI key for creating images (optional)", prefs.getString("img_key", ""), true);
+        final EditText imgKey = field(l, "OpenAI key for images (optional; free images work without it)", prefs.getString("img_key", ""), true);
         prov.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
                 model.setHint("Default: " + Ai.MODELS[i]);
@@ -873,22 +900,203 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                             .putString("pin", pin.getText().toString().trim())
                             .apply();
                     if (unhide.isChecked()) { hidden.clear(); saveSets(); }
-                    animations = anim.isChecked();
-                    hud.setAnimate(animations);
-                    think.execute(brain::forget);
-                    voice.setWakeWord(brain.name());
-                    voice.setLanguage(prefs.getString("lang", "auto"));
-                    hud.setName(brain.name());
-                    if (wake.isChecked() && needMic()) requestMic();
-                    voice.stopPassive();
-                    applyWake();
-                    if (cityChanged) { weather.invalidate(); refreshWeather(); }
-                    rebuildShown();
-                    statsTick.run();
+                    applySettings(cityChanged);
                     respond("Configuration saved, " + brain.title() + ".");
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Re-applies every setting after Setup or the phone page saved them. */
+    private void applySettings(boolean cityChanged) {
+        animations = prefs.getBoolean("anim", true);
+        hud.setAnimate(animations);
+        think.execute(brain::forget);
+        voice.setWakeWord(brain.name());
+        voice.setLanguage(prefs.getString("lang", "auto"));
+        hud.setName(brain.name());
+        if (prefs.getBoolean("wake", false) && needMic()) requestMic();
+        voice.stopPassive();
+        applyWake();
+        if (cityChanged) { weather.invalidate(); refreshWeather(); }
+        rebuildShown();
+        ui.removeCallbacks(statsTick);
+        if (resumed) statsTick.run(); else updateInfo();
+    }
+
+    // ================================================================== phone setup (QR)
+
+    private void openPhoneSetup() {
+        final PhoneSetup ps = new PhoneSetup(new PhoneSetup.Callback() {
+            @Override public String page(String action) { return phonePage(action); }
+            @Override public void received(final Map<String, String> form) {
+                ui.post(() -> applyPhoneForm(form));
+            }
+        });
+        String url = ps.start();
+        if (url == null) {
+            respond("Please connect the TV to Wi-Fi or Ethernet first, " + brain.title() + ".");
+            return;
+        }
+        phone = ps;
+        final Bitmap qr = qrBitmap(url, dp(200));
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setPadding(dp(24), dp(12), dp(24), dp(4));
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        final ImageView iv = new ImageView(this);
+        iv.setImageBitmap(qr);
+        l.addView(iv, new LinearLayout.LayoutParams(dp(200), dp(200)));
+        TextView t = new TextView(this);
+        t.setTextSize(15);
+        t.setLineSpacing(0, 1.25f);
+        t.setText("1.  Connect your phone to the same Wi-Fi as the TV.\n"
+                + "2.  Open the phone camera and scan this code.\n"
+                + "3.  Choose your AI, paste the key, add your city, tap SAVE.\n\n"
+                + "No QR scanner? Type this into the phone's browser:\n" + url);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+        tl.leftMargin = dp(24);
+        l.addView(t, tl);
+        phoneDialog = new AlertDialog.Builder(this, R.style.AetherDialog)
+                .setTitle("SET UP FROM YOUR PHONE")
+                .setView(l)
+                .setNegativeButton("Close", null)
+                .create();
+        phoneDialog.setOnDismissListener(d -> {
+            ps.stop();
+            if (phone == ps) phone = null;
+            phoneDialog = null;
+            iv.setImageDrawable(null);
+            qr.recycle();
+        });
+        phoneDialog.show();
+    }
+
+    /** QR code as a crisp black-on-white bitmap with a quiet zone. */
+    private static Bitmap qrBitmap(String text, int px) {
+        boolean[][] m = QR.encode(text);
+        int n = (m == null ? 21 : m.length) + 8;
+        int scale = Math.max(1, px / n), size = n * scale;
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565);
+        int[] row = new int[size];
+        for (int y = 0; y < size; y++) {
+            int my = y / scale - 4;
+            for (int x = 0; x < size; x++) {
+                int mx = x / scale - 4;
+                boolean dark = m != null && my >= 0 && mx >= 0 && my < m.length && mx < m.length && m[my][mx];
+                row[x] = dark ? 0xFF000000 : 0xFFFFFFFF;
+            }
+            b.setPixels(row, 0, size, 0, y, size, 1);
+        }
+        return b;
+    }
+
+    private void applyPhoneForm(Map<String, String> f) {
+        if (!"1".equals(f.get("form"))) return;
+        boolean cityChanged = !trim(f.get("city")).equalsIgnoreCase(prefs.getString("city", ""));
+        SharedPreferences.Editor e = prefs.edit();
+        putOrDefault(e, f, "title", "sir");
+        putOrDefault(e, f, "name", "Jarvis");
+        String lang = trim(f.get("lang"));
+        if (indexOfTag(lang) >= 0) e.putString("lang", lang);
+        String prov = trim(f.get("ai_provider"));
+        for (String id : Ai.IDS) if (id.equals(prov)) e.putString("ai_provider", prov);
+        e.putString("ai_model", trim(f.get("ai_model")));
+        e.putString("ai_base", trim(f.get("ai_base")));
+        e.putString("city", trim(f.get("city")));
+        e.putString("ha_url", trim(f.get("ha_url")));
+        boolean clear = "on".equals(f.get("clear_keys"));
+        for (String k : new String[]{"ai_key", "img_key", "ha_token"}) {
+            String v = trim(f.get(k));
+            if (clear || !v.isEmpty()) e.putString(k, v); // empty = keep the saved secret
+        }
+        e.putBoolean("wake", "on".equals(f.get("wake")));
+        e.putBoolean("greet", "on".equals(f.get("greet")));
+        e.apply();
+        if (phoneDialog != null) phoneDialog.dismiss();
+        applySettings(cityChanged);
+        respond("Settings received from your phone, " + brain.title() + ".");
+    }
+
+    private static void putOrDefault(SharedPreferences.Editor e, Map<String, String> f, String key, String def) {
+        String v = trim(f.get(key));
+        e.putString(key, v.isEmpty() ? def : v);
+    }
+
+    private static String trim(String s) { return s == null ? "" : s.trim(); }
+
+    private static int indexOfTag(String tag) {
+        for (int i = 0; i < LANG_TAGS.length; i++) if (LANG_TAGS[i].equals(tag)) return i;
+        return -1;
+    }
+
+    /** The phone setup page. Saved secrets are never sent back to the phone. */
+    private String phonePage(String action) {
+        StringBuilder o = new StringBuilder(9000);
+        String prov = prefs.getString("ai_provider", "free");
+        o.append("<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
+         .append("<title>Aether One setup</title><style>")
+         .append("body{background:#04050b;color:#e8f6ff;font-family:system-ui,sans-serif;margin:0 auto;padding:18px;max-width:560px}")
+         .append("h1{font-weight:300;letter-spacing:.2em;color:#00e5ff;font-size:22px}h2{font-size:13px;letter-spacing:.25em;color:#00e5ff;margin-top:28px}")
+         .append("label{display:block;font-size:14px;margin:14px 0 6px;color:#a9c7d6}")
+         .append("input,select{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #234;background:#0d1522;color:#fff;font-size:16px}")
+         .append("input[type=checkbox]{width:auto;margin-right:10px;transform:scale(1.3)}.cb{display:flex;align-items:center;margin:14px 0}")
+         .append(".tip{font-size:13px;color:#7f9aa8;line-height:1.6}a{color:#00e5ff}")
+         .append("button{margin:26px 0 40px;width:100%;padding:16px;font-size:18px;border:0;border-radius:12px;background:#00e5ff;color:#04050b;font-weight:600}")
+         .append("</style></head><body><h1>AETHER ONE</h1>")
+         .append("<p class='tip'>Settings are saved on your TV only. Leave key boxes empty to keep keys that are already saved.</p>")
+         .append("<form method='post' action='").append(PhoneSetup.esc(action)).append("'><input type='hidden' name='form' value='1'>");
+
+        o.append("<h2>AI</h2><label>AI provider</label><select name='ai_provider'>");
+        for (int i = 0; i < Ai.IDS.length; i++)
+            o.append("<option value='").append(Ai.IDS[i]).append("'").append(Ai.IDS[i].equals(prov) ? " selected" : "")
+             .append(">").append(PhoneSetup.esc(Ai.NAMES[i])).append("</option>");
+        o.append("</select>");
+        boolean hasKey = !prefs.getString("ai_key", "").isEmpty();
+        o.append("<label>API key</label><input name='ai_key' type='password' autocomplete='off' placeholder='")
+         .append(hasKey ? "saved ✓ (leave empty to keep)" : "not needed for Free AI").append("'>")
+         .append("<p class='tip'>Where to get a key (sign in there, create a key, copy it, paste above):<br>")
+         .append("• Free AI: nothing needed. Optional free key for higher limits: <a href='https://enter.pollinations.ai'>enter.pollinations.ai</a><br>")
+         .append("• Google Gemini (free tier): <a href='https://aistudio.google.com/apikey'>aistudio.google.com/apikey</a><br>")
+         .append("• Groq (free tier): <a href='https://console.groq.com/keys'>console.groq.com/keys</a><br>")
+         .append("• ChatGPT / OpenAI: <a href='https://platform.openai.com/api-keys'>platform.openai.com/api-keys</a><br>")
+         .append("• Claude: <a href='https://console.anthropic.com/settings/keys'>console.anthropic.com</a><br>")
+         .append("• OpenRouter (hundreds of models): <a href='https://openrouter.ai/keys'>openrouter.ai/keys</a><br>")
+         .append("• DeepSeek: <a href='https://platform.deepseek.com/api_keys'>platform.deepseek.com</a></p>");
+        o.append("<label>Model (optional; empty = recommended default)</label><input name='ai_model' value='")
+         .append(PhoneSetup.esc(prefs.getString("ai_model", ""))).append("'>");
+        o.append("<label>Server address (only for local AI, e.g. http://192.168.1.10:11434/v1)</label><input name='ai_base' value='")
+         .append(PhoneSetup.esc(prefs.getString("ai_base", ""))).append("'>");
+        boolean hasImg = !prefs.getString("img_key", "").isEmpty();
+        o.append("<label>OpenAI key for images (optional — free images work without it)</label><input name='img_key' type='password' autocomplete='off' placeholder='")
+         .append(hasImg ? "saved ✓" : "optional").append("'>");
+
+        o.append("<h2>YOU</h2><label>How should the assistant address you?</label><input name='title' value='")
+         .append(PhoneSetup.esc(prefs.getString("title", "sir"))).append("'>")
+         .append("<label>Assistant name (also the wake word)</label><input name='name' value='")
+         .append(PhoneSetup.esc(prefs.getString("name", "Jarvis"))).append("'>")
+         .append("<label>Voice language</label><select name='lang'>");
+        String lang = prefs.getString("lang", "auto");
+        for (int i = 0; i < LANG_TAGS.length; i++)
+            o.append("<option value='").append(LANG_TAGS[i]).append("'").append(LANG_TAGS[i].equals(lang) ? " selected" : "")
+             .append(">").append(LANG_NAMES[i]).append("</option>");
+        o.append("</select><label>Your city (for weather)</label><input name='city' value='")
+         .append(PhoneSetup.esc(prefs.getString("city", ""))).append("' placeholder='e.g. Mumbai'>");
+
+        o.append("<h2>SMART HOME (optional)</h2><label>Home Assistant address</label><input name='ha_url' value='")
+         .append(PhoneSetup.esc(prefs.getString("ha_url", ""))).append("' placeholder='http://192.168.1.20:8123'>");
+        boolean hasHa = !prefs.getString("ha_token", "").isEmpty();
+        o.append("<label>Home Assistant long-lived token</label><input name='ha_token' type='password' autocomplete='off' placeholder='")
+         .append(hasHa ? "saved ✓" : "optional").append("'>");
+
+        o.append("<h2>OPTIONS</h2>")
+         .append("<div class='cb'><input type='checkbox' name='wake' id='w'").append(prefs.getBoolean("wake", false) ? " checked" : "")
+         .append("><label for='w' style='margin:0'>Hands-free wake word on the home screen</label></div>")
+         .append("<div class='cb'><input type='checkbox' name='greet' id='g'").append(prefs.getBoolean("greet", true) ? " checked" : "")
+         .append("><label for='g' style='margin:0'>Spoken greeting when the TV starts</label></div>")
+         .append("<div class='cb'><input type='checkbox' name='clear_keys' id='c'><label for='c' style='margin:0'>Replace or delete saved keys with exactly what I typed</label></div>")
+         .append("<button type='submit'>SAVE TO TV</button></form></body></html>");
+        return o.toString();
     }
 
     private void header(LinearLayout parent, String s) {
@@ -956,6 +1164,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     private final Runnable showAmbient = new Runnable() {
         @Override public void run() {
             if (!resumed || hud.getState() != HudView.IDLE) return;
+            if (!hasWindowFocus()) { bumpAmbient(); return; } // a dialog is open
             updateAmbient();
             ambient.setAlpha(0f);
             ambient.setVisibility(View.VISIBLE);

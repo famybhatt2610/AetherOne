@@ -45,7 +45,7 @@ final class VoiceIO implements RecognitionListener, TextToSpeech.OnInitListener 
     private SpeechRecognizer sr;
     private TextToSpeech tts;
     private Boolean recogAvailable;
-    private boolean ttsReady, passive, busy, passiveWanted;
+    private boolean ttsReady, ttsFailed, passive, busy, passiveWanted;
     private String wake = "jarvis", lang = "auto", pending;
     private Locale ttsLocale;
 
@@ -53,7 +53,7 @@ final class VoiceIO implements RecognitionListener, TextToSpeech.OnInitListener 
         @Override public void run() { if (passiveWanted && !busy) start(true); }
     };
     private final Runnable spokenCb = new Runnable() {
-        @Override public void run() { l.onSpoken(); }
+        @Override public void run() { h.removeCallbacks(this); l.onSpoken(); }
     };
 
     VoiceIO(Context c, Listener l) { this.ctx = c; this.l = l; }
@@ -125,8 +125,12 @@ final class VoiceIO implements RecognitionListener, TextToSpeech.OnInitListener 
     // ---------------------------------------------------------------- speaking
 
     void speak(String text) {
-        if (text == null || text.trim().isEmpty()) { h.post(spokenCb); return; }
+        if (text == null || text.trim().isEmpty() || ttsFailed) { h.post(spokenCb); return; }
         if (tts == null) tts = new TextToSpeech(ctx, this);
+        // Safety net: never leave the HUD stuck in "speaking" if the TTS engine
+        // is missing, slow to start or forgets to report that it finished.
+        h.removeCallbacks(spokenCb);
+        h.postDelayed(spokenCb, 6000 + text.length() * 90L);
         if (!ttsReady) { pending = text; return; }
         cancel();
         Locale want = hasDevanagari(text) ? HINDI : baseLocale();
@@ -138,12 +142,13 @@ final class VoiceIO implements RecognitionListener, TextToSpeech.OnInitListener 
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + SystemClock.uptimeMillis());
     }
 
-    void stopSpeaking() { if (tts != null) tts.stop(); }
+    void stopSpeaking() { h.removeCallbacks(spokenCb); if (tts != null) tts.stop(); }
 
     /** Frees the recognizer + TTS connection (called when the TV leaves the home screen for long). */
     void release() {
         cancel();
         if (sr != null) { sr.destroy(); sr = null; }
+        h.removeCallbacks(spokenCb);
         if (tts != null) { tts.shutdown(); tts = null; ttsReady = false; ttsLocale = null; }
     }
 
@@ -156,7 +161,12 @@ final class VoiceIO implements RecognitionListener, TextToSpeech.OnInitListener 
     }
 
     @Override public void onInit(int status) {
-        if (status != TextToSpeech.SUCCESS || tts == null) return;
+        if (status != TextToSpeech.SUCCESS || tts == null) {
+            ttsFailed = true;           // no usable voice engine on this TV
+            pending = null;
+            h.post(spokenCb);
+            return;
+        }
         tts.setPitch(0.92f);
         tts.setSpeechRate(1.02f);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -183,6 +193,7 @@ final class VoiceIO implements RecognitionListener, TextToSpeech.OnInitListener 
     }
 
     @Override public void onResults(Bundle b) {
+        if (!busy) return;   // ignore results that arrive after we cancelled
         busy = false;
         String t = first(b);
         if (passive) {
@@ -194,6 +205,7 @@ final class VoiceIO implements RecognitionListener, TextToSpeech.OnInitListener 
     }
 
     @Override public void onError(int error) {
+        if (!busy) return;   // errors after a deliberate cancel are expected
         busy = false;
         if (passive) {
             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) return;

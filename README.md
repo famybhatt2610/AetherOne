@@ -7,6 +7,8 @@
 |---|---|
 | **Home screen** | Holographic reactor clock, all TV apps (with banners), pinning, search, hide apps, sort by most used, PIN-locked Setup, clock screensaver |
 | **Voice** | TALK button, remote mic key, or hands-free wake word. Commands in English, Hindi and Hinglish ("YouTube kholo", "awaaz badhao", "light band karo") |
+| **Free AI built in** | Chat and image creation work **right after install, with no sign-in or key** (Pollinations free service) |
+| **Easy phone setup** | Press **PHONE** on the TV, scan the QR code, and choose your AI and paste keys comfortably on your phone |
 | **AI (all major providers)** | Claude, ChatGPT (OpenAI), Google Gemini, Groq, OpenRouter (hundreds of models), DeepSeek, or **local/offline AI** on your own PC (Ollama / LM Studio) |
 | **7 AI modes** | Assistant · Translator (Hindi⇄English) · Teacher · Kids storyteller · Movie guide · Chef · Quiz master |
 | **AI images** | "Draw a neon tiger in the rain" or "ek mountain ki photo banao" creates the picture and shows it on the TV |
@@ -42,14 +44,19 @@ adb shell pm grant com.aether.one android.permission.RECORD_AUDIO
 Or copy the APK to a USB stick and open it with a file manager on the TV. Then press **Home** and choose Aether One → Always.
 For TVs that don't let you change the home app, see `rom/README.md`.
 
-## Setup (the SETUP button)
+## Setup
+**Easiest:** press **PHONE** on the TV, scan the QR code with your phone (same Wi-Fi), fill in the page and tap **SAVE TO TV**. Or use the **SETUP** button with the remote.
+
+Big AI companies don't let other apps sign in with your ChatGPT, Gemini or Claude account. Their official way is an **API key**: you sign in on their website, create a key, and paste it once. The phone page links to each one.
+
+
 | Field | What to enter |
 |---|---|
 | Voice language | Auto / English (India) / English (UK) / **Hindi** |
-| AI provider + key | Pick one. Keys: console.anthropic.com (Claude), platform.openai.com (OpenAI), aistudio.google.com (Gemini, has a free tier), console.groq.com (Groq, has a free tier), openrouter.ai, platform.deepseek.com |
+| AI provider + key | **Free AI** needs nothing. Or pick another provider. Keys: console.anthropic.com (Claude), platform.openai.com (OpenAI), aistudio.google.com (Gemini, has a free tier), console.groq.com (Groq, has a free tier), openrouter.ai, platform.deepseek.com |
 | Model | Leave empty for the default. If a provider retires a model, type the new name here. |
 | Local AI | Install Ollama on a PC, run `ollama pull llama3.2`, and start it so it listens on the network (`OLLAMA_HOST=0.0.0.0`). Then enter `http://<PC-IP>:11434/v1`. Free and private. |
-| Image key | An OpenAI key. It's needed for image creation even if you chat with another AI. |
+| Image key | Optional. Free images work without it; an OpenAI key gives higher quality. |
 | City | Turns on the weather |
 | Home Assistant | Address + long-lived token (Profile → Security in Home Assistant) |
 
@@ -77,7 +84,8 @@ For TVs that don't let you change the home app, see `rom/README.md`.
 - Some TVs send the remote's mic button to Google Assistant. If so, use TALK or the wake word.
 - The wake word listens only while the home screen is visible; Android blocks hidden background listening.
 - AI answers need internet, except with a local AI. Weather needs internet. Timers last only while the TV stays on.
-- Image creation costs a few cents per image on your OpenAI account.
+- The free AI service is shared by many people, so it can be slow or busy at times. For guaranteed speed, add your own AI key.
+- Image creation with an OpenAI key costs a few cents per image on your OpenAI account.
 
 ## Make it the OS
 `rom/` has the system-app kit and an original holographic **boot animation**, so the TV boots straight into Aether One. See `rom/README.md`.

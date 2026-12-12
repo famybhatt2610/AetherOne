@@ -22,16 +22,16 @@ import java.util.List;
 final class Ai {
 
     static final String[] NAMES = {
-            "Claude (Anthropic)", "OpenAI (ChatGPT)", "Google Gemini", "Groq (very fast)",
+            "Free AI - works instantly, no sign-in (Pollinations)", "Claude (Anthropic)", "OpenAI (ChatGPT)", "Google Gemini", "Groq (very fast)",
             "OpenRouter (hundreds of models)", "DeepSeek", "Local AI on your network (Ollama / LM Studio)"};
-    static final String[] IDS = {"anthropic", "openai", "gemini", "groq", "openrouter", "deepseek", "local"};
+    static final String[] IDS = {"free", "anthropic", "openai", "gemini", "groq", "openrouter", "deepseek", "local"};
     static final String[] BASES = {
-            "https://api.anthropic.com/v1", "https://api.openai.com/v1",
+            "https://text.pollinations.ai/openai", "https://api.anthropic.com/v1", "https://api.openai.com/v1",
             "https://generativelanguage.googleapis.com/v1beta/openai", "https://api.groq.com/openai/v1",
             "https://openrouter.ai/api/v1", "https://api.deepseek.com/v1", "http://192.168.1.10:11434/v1"};
     // Defaults are editable in Setup (providers rename models over time).
     static final String[] MODELS = {
-            "claude-haiku-5-5", "gpt-4.1-mini", "gemini-2.5-flash", "llama-3.3-70b-versatile",
+            "openai", "claude-haiku-5-5", "gpt-4.1-mini", "gemini-2.5-flash", "llama-3.3-70b-versatile",
             "openrouter/auto", "deepseek-chat", "llama3.2"};
     static final String DEFAULT_IMAGE_MODEL = "gpt-image-1";
 
@@ -48,9 +48,21 @@ final class Ai {
         return 0;
     }
 
-    String id() { return p.getString("ai_provider", "anthropic"); }
+    String id() { return p.getString("ai_provider", "free"); }
+    boolean isFree() { return "free".equals(id()); }
     String name() { return NAMES[index(id())]; }
-    String shortName() { String n = name(); int i = n.indexOf(' '); return (i > 0 ? n.substring(0, i) : n).toUpperCase(); }
+    String shortName() {
+        if (isFree()) return "FREE";
+        String n = name(); int i = n.indexOf(' ');
+        return (i > 0 ? n.substring(0, i) : n).toUpperCase(java.util.Locale.ROOT);
+    }
+    /** Name that sounds natural when spoken. */
+    String spokenName() {
+        if (isFree()) return "the free AI";
+        String n = name(); int i = n.indexOf(" (");
+        return i > 0 ? n.substring(0, i) : n;
+    }
+
     String key() { return p.getString("ai_key", "").trim(); }
 
     String model() {
@@ -65,14 +77,16 @@ final class Ai {
         return b;
     }
 
-    boolean ready() { return "local".equals(id()) || !key().isEmpty(); }
+    boolean ready() { return isFree() || "local".equals(id()) || !key().isEmpty(); }
 
+    /** OpenAI key used for images, if any (otherwise the free image service is used). */
     String imageKey() {
         String k = p.getString("img_key", "").trim();
         return k.isEmpty() && "openai".equals(id()) ? key() : k;
     }
 
-    boolean imageReady() { return !imageKey().isEmpty(); }
+    /** Images always work: OpenAI when a key is set, otherwise the free service. */
+    boolean imageReady() { return true; }
 
     // ------------------------------------------------------------------ chat
 
@@ -86,6 +100,7 @@ final class Ai {
 
             JSONObject body = new JSONObject().put("model", model()).put("max_tokens", 450).put("messages", msgs);
             Net.Resp r;
+            if (isFree()) return freeChat(body, system, user);
             if (anthropic) {
                 body.put("system", system);
                 r = Net.call("POST", base() + "/messages", body.toString(), 40000,
@@ -116,6 +131,54 @@ final class Ai {
         }
     }
 
+    /**
+     * Free AI (Pollinations). Without a key it uses the open endpoint; with a
+     * free Pollinations key (enter.pollinations.ai) it uses the newer gateway.
+     * Falls back to the simple GET endpoint if the POST one refuses.
+     */
+    private String freeChat(JSONObject body, String system, String user) throws Exception {
+        String k = key();
+        Net.Resp r;
+        if (!k.isEmpty()) {
+            r = Net.call("POST", "https://gen.pollinations.ai/v1/chat/completions", body.toString(), 40000,
+                    "content-type", "application/json", "Authorization", "Bearer " + k);
+        } else {
+            body.put("referrer", "aether-one");
+            r = Net.call("POST", base(), body.toString(), 40000, "content-type", "application/json");
+        }
+        if (r.code < 400) {
+            try {
+                String t = new JSONObject(r.body).getJSONArray("choices").getJSONObject(0)
+                        .getJSONObject("message").optString("content", "").trim();
+                if (!t.isEmpty()) return cleanFree(t);
+            } catch (Exception notJson) {
+                if (!r.body.trim().isEmpty() && !r.body.trim().startsWith("{")) return cleanFree(r.body.trim());
+            }
+        }
+        // Fallback: simple GET endpoint (short system prompt keeps the URL small)
+        String sys = system.length() > 1500 ? system.substring(0, 1500) : system;
+        String url = "https://text.pollinations.ai/" + java.net.URLEncoder.encode(user, "UTF-8")
+                + "?model=openai&referrer=aether-one&system=" + java.net.URLEncoder.encode(sys, "UTF-8");
+        if (!k.isEmpty()) url += "&key=" + java.net.URLEncoder.encode(k, "UTF-8");
+        Net.Resp g = Net.call("GET", url, null, 40000);
+        if (g.code == 429) throw new AiException("The free AI is busy right now. Wait a few seconds and try again, or add your own AI in Setup.");
+        if (g.code >= 400 || g.body.trim().isEmpty() || g.body.trim().startsWith("{"))
+            throw new AiException("The free AI isn't answering right now. Try again soon, or add another AI in Setup.");
+        return cleanFree(g.body.trim());
+    }
+
+    /** Removes sponsor/advert lines the free service may append. */
+    private static String cleanFree(String t) {
+        StringBuilder sb = new StringBuilder();
+        for (String line : t.split("\n")) {
+            String l = line.toLowerCase(java.util.Locale.ROOT);
+            if (l.contains("pollinations") || l.startsWith("---") || l.contains("sponsor") || l.contains("powered by")) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(line);
+        }
+        return sb.toString().trim();
+    }
+
     private static void check(Net.Resp r) throws AiException {
         if (r.code < 400) return;
         if (r.code == 401 || r.code == 403) throw new AiException("My AI key was rejected. Please check it in Setup.");
@@ -132,7 +195,7 @@ final class Ai {
     /** Generates an image and decodes it no larger than maxPx on its long side (RGB_565 = half memory). */
     Bitmap image(String prompt, int maxPx) throws AiException {
         String k = imageKey();
-        if (k.isEmpty()) throw new AiException("Image creation needs an OpenAI key. Add it in Setup.");
+        if (k.isEmpty()) return freeImage(prompt, maxPx);
         try {
             String model = p.getString("img_model", "").trim();
             if (model.isEmpty()) model = DEFAULT_IMAGE_MODEL;
@@ -146,17 +209,7 @@ final class Ai {
             if (!b64.isEmpty()) bytes = Base64.decode(b64, Base64.DEFAULT);
             else bytes = Net.bytes(d.getString("url"));
 
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
-            int s = 1;
-            while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= maxPx) s *= 2;
-            o.inJustDecodeBounds = false;
-            o.inSampleSize = s;
-            o.inPreferredConfig = Bitmap.Config.RGB_565;
-            Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
-            if (bmp == null) throw new AiException("The image couldn't be decoded.");
-            return bmp;
+            return decode(bytes, maxPx);
         } catch (AiException e) {
             throw e;
         } catch (SocketTimeoutException e) {
@@ -164,5 +217,40 @@ final class Ai {
         } catch (Exception e) {
             throw new AiException("I couldn't create that image right now.");
         }
+    }
+
+    /** Free images (Pollinations / FLUX). Uses the Pollinations key if the free provider has one. */
+    private Bitmap freeImage(String prompt, int maxPx) throws AiException {
+        try {
+            String enc = java.net.URLEncoder.encode(prompt, "UTF-8").replace("+", "%20");
+            String pk = isFree() ? key() : "";
+            String url = pk.isEmpty()
+                    ? "https://image.pollinations.ai/prompt/" + enc + "?width=1024&height=1024&nologo=true&model=flux&referrer=aether-one"
+                    : "https://gen.pollinations.ai/image/" + enc + "?width=1024&height=1024&nologo=true&model=flux&key=" + java.net.URLEncoder.encode(pk, "UTF-8");
+            byte[] bytes = Net.bytes(url);
+            if (bytes.length < 1000) throw new AiException("The free image service is busy. Try again in a few seconds.");
+            return decode(bytes, maxPx);
+        } catch (AiException e) {
+            throw e;
+        } catch (SocketTimeoutException e) {
+            throw new AiException("Image creation took too long. Try again in a moment.");
+        } catch (Exception e) {
+            throw new AiException("The free image service isn't responding. Try again soon.");
+        }
+    }
+
+    private static Bitmap decode(byte[] bytes, int maxPx) throws AiException {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        if (o.outWidth <= 0) throw new AiException("The image couldn't be decoded.");
+        int s = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= maxPx) s *= 2;
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = s;
+        o.inPreferredConfig = Bitmap.Config.RGB_565;
+        Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        if (bmp == null) throw new AiException("The image couldn't be decoded.");
+        return bmp;
     }
 }
