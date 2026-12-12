@@ -9,6 +9,37 @@ key()  { adb shell input keyevent "$@"; sleep 1; }
 typ()  { adb shell input text "$1"; sleep 1; }
 home() { adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 3; }   # singleTask -> focus on TALK
 pss()  { adb shell dumpsys meminfo $PKG > "$OUT/$1.txt" 2>&1; local v; v=$(grep -m1 -E "TOTAL PSS:|^ *TOTAL " "$OUT/$1.txt" | awk '{for(i=1;i<=NF;i++) if($i ~ /^[0-9]+$/){print $i; exit}}'); log "memory $1: ${v:-?} KB PSS"; echo "$1 ${v:-?}" >> "$OUT/memory_summary.txt"; }
+uidump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1; }
+tap_text() {   # tap the on-screen element with this exact text, like a user would
+  uidump
+  local xy; xy=$(python3 - "$1" <<'PY'
+import re, sys
+t = sys.argv[1]
+try: s = open('/tmp/u.xml', encoding='utf-8').read()
+except Exception: sys.exit()
+for n in re.findall(r'<node[^>]*>', s):
+    if 'text="%s"' % t in n:
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x1, y1, x2, y2 = map(int, b.groups()); print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; log "tapped '$1' at $xy"; else log "text '$1' not found on screen"; fi
+  sleep 2
+}
+focusinfo() {  # which element has focus / is selected
+  uidump
+  python3 - <<'PY' | tee -a "$OUT/steps.txt"
+import re
+try: s = open('/tmp/u.xml', encoding='utf-8').read()
+except Exception: s = ''
+for n in re.findall(r'<node[^>]*>', s):
+    if 'focused="true"' in n or ('selected="true"' in n and 'com.aether.one' in n):
+        t = re.search(r'text="([^"]*)"', n); c = re.search(r'class="([^"]*)"', n)
+        state = 'focused' if 'focused="true"' in n else 'selected'
+        print('    %s: %s %r' % (state, c.group(1) if c else '?', t.group(1) if t else ''))
+PY
+}
 ask()  { home; key KEYCODE_DPAD_RIGHT; key KEYCODE_DPAD_CENTER; sleep 2; typ "$1"; key KEYCODE_ENTER; sleep "${3:-6}"; shot "$2"; }
 
 log "waiting for boot"
@@ -23,6 +54,10 @@ log "system ready"
 cat "$OUT/device.txt"
 sleep 30
 shot 00_stock_tv_home
+for p in com.google.android.apps.tv.launcherx com.google.android.tvlauncher; do
+  v=$(adb shell dumpsys meminfo $p 2>/dev/null | grep -m1 -E "TOTAL PSS:|^ *TOTAL " | awk '{for(i=1;i<=NF;i++) if($i ~ /^[0-9]+$/){print $i; exit}}')
+  [ -n "$v" ] && echo "$p $v" >> "$OUT/stock_launcher_memory.txt" && log "stock launcher $p: $v KB PSS"
+done
 
 adb logcat -c
 log "installing"
@@ -32,16 +67,18 @@ cat "$OUT/install.txt"
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start_time.txt" 2>&1
 sleep 4; shot 01_first_launch
 sleep 6; shot 01b_home_app_prompt          # app asks Android to become the Home app
-adb shell uiautomator dump /sdcard/ui_prompt.xml >/dev/null 2>&1; adb pull /sdcard/ui_prompt.xml "$OUT/ui_home_prompt.xml" >/dev/null 2>&1
-key KEYCODE_BACK
-# accept the role from the shell (same as the user choosing Aether One)
-adb shell cmd role add-role-holder --user 0 android.app.role.HOME $PKG >> "$OUT/install.txt" 2>&1 || \
-  adb shell cmd package set-home-activity $PKG/.MainActivity >> "$OUT/install.txt" 2>&1
-sleep 8
+log "accepting the system 'default home app' prompt like a user"
+tap_text "Aether One"
+tap_text "Set as default"
+sleep 3; shot 01c_after_accept
+adb shell cmd role get-role-holders --user 0 android.app.role.HOME > "$OUT/home_role_holder.txt" 2>&1
+log "HOME role holder: $(tr -d '\r\n' < "$OUT/home_role_holder.txt")"
+sleep 5
 pss mem_1_home_idle
 
-log "HOME key -> should stay on Aether One"
-key KEYCODE_HOME; sleep 4; shot 02_after_home_key
+log "HOME key -> should open Aether One"
+adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
+key KEYCODE_HOME; sleep 5; shot 02_after_home_key
 adb shell dumpsys activity activities 2>/dev/null | grep -m3 -E "ResumedActivity" | tr -d '\r' > "$OUT/top_after_home.txt"
 
 log "typed commands"
@@ -62,9 +99,13 @@ pss mem_2_with_image
 key KEYCODE_BACK; sleep 2
 
 log "app grid + options"
-home; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; sleep 2; shot 12_grid_focus
-key KEYCODE_DPAD_RIGHT; key KEYCODE_DPAD_RIGHT; shot 13_grid_moved
-key KEYCODE_MENU; sleep 2; shot 14_app_options; key KEYCODE_BACK
+home; focusinfo
+key KEYCODE_DPAD_DOWN; focusinfo
+key KEYCODE_DPAD_DOWN; focusinfo
+sleep 1; shot 12_grid_focus
+key KEYCODE_DPAD_RIGHT; key KEYCODE_DPAD_RIGHT; focusinfo; shot 13_grid_moved
+key KEYCODE_MENU; sleep 2; shot 14_app_options; uidump; grep -o 'text="[^"]*"' /tmp/u.xml | head -12 | tr '\n' ' ' >> "$OUT/steps.txt"; echo >> "$OUT/steps.txt"
+key KEYCODE_BACK
 
 log "phone setup (QR + real form post)"
 home; for i in 1 2 3 4; do key KEYCODE_DPAD_RIGHT; done; key KEYCODE_DPAD_CENTER; sleep 3; shot 15_phone_qr

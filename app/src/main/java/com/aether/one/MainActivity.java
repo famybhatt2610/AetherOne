@@ -111,7 +111,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     static final class Holder {
-        ImageView image; TextView label; GradientDrawable bg; App app;
+        ImageView image; TextView label; GradientDrawable bg, ring; App app; boolean lit;
     }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -142,7 +142,6 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     private HudView hud;
     private GridView grid;
     private Tiles adapter;
-    private View selView;
     private TextView info, youText, replyText, footer, talkChip, modeChip, ambientClock, ambientInfo;
     private EditText search;
     private FrameLayout ambient;
@@ -245,6 +244,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                 if (tag instanceof Holder) { ((Holder) tag).image.setImageDrawable(null); ((Holder) tag).app = null; }
             }
             released = true;
+            // Return the freed image memory to the system right away (UI is hidden, so no jank).
+            ui.postDelayed(new Runnable() { @Override public void run() { if (!resumed) { System.gc(); System.runFinalization(); } } }, 400);
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) voice.release();
     }
@@ -277,6 +278,14 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             return true;
         }
         return super.onKeyDown(code, e);
+    }
+
+    @Override public boolean onKeyUp(int code, KeyEvent e) {
+        if (code == KeyEvent.KEYCODE_MENU && grid.hasFocus()) {
+            int pos = grid.getSelectedItemPosition();
+            if (pos >= 0 && pos < shown.size()) { options(shown.get(pos)); return true; }
+        }
+        return super.onKeyUp(code, e);
     }
 
     @Override protected void onDestroy() {
@@ -634,22 +643,17 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                 int pos = grid.getSelectedItemPosition();
                 if (pos >= 0 && pos < shown.size()) { options(shown.get(pos)); return true; }
             }
+            grid.post(highlightRefresher);   // keep the focus ring on the real selection
             return false;
         });
         grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                if (selView != null && selView != v) highlight(selView, false);
-                if (grid.hasFocus() && v != null) { highlight(v, true); selView = v; }
-            }
-            @Override public void onNothingSelected(AdapterView<?> p) {
-                if (selView != null) { highlight(selView, false); selView = null; }
-            }
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { refreshHighlight(); }
+            @Override public void onNothingSelected(AdapterView<?> p) { refreshHighlight(); }
         });
-        grid.setOnFocusChangeListener((v, has) -> {
-            View s = grid.getSelectedView();
-            if (s == null) return;
-            highlight(s, has);
-            selView = has ? s : null;
+        grid.setOnFocusChangeListener((v, has) -> refreshHighlight());
+        grid.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView view, int state) { refreshHighlight(); }
+            @Override public void onScroll(AbsListView view, int first, int visible, int total) { }
         });
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, 0, 1f);
         glp.topMargin = dp(2);
@@ -695,6 +699,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                 h.bg = new GradientDrawable();
                 h.bg.setCornerRadius(dp(12));
                 card.setBackground(h.bg);
+                h.ring = new GradientDrawable();          // drawn ON TOP of the banner
+                h.ring.setCornerRadius(dp(12));
+                h.ring.setColor(0);
+                card.setForeground(h.ring);
                 card.setClipToOutline(true);
                 h.image = new ImageView(MainActivity.this);
                 card.addView(h.image, new FrameLayout.LayoutParams(-1, -1));
@@ -715,21 +723,34 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             boolean pinned = pins.contains(a.key());
             h.label.setText(pinned ? "★ " + a.label : a.label);
             boolean sel = grid.hasFocus() && pos == grid.getSelectedItemPosition();
+            h.lit = sel;
             styleTile(v, h, sel, false);
-            if (sel) selView = v;
             if (h.app != a) { h.app = a; bindIcon(a, h); }
             return v;
         }
     }
 
-    private void highlight(View v, boolean on) {
-        Object tag = v.getTag();
-        if (tag instanceof Holder) styleTile(v, (Holder) tag, on, animations);
+    private final Runnable highlightRefresher = new Runnable() {
+        @Override public void run() { refreshHighlight(); }
+    };
+
+    /** Lights exactly the tile the grid really has selected (and only while the grid has focus). */
+    private void refreshHighlight() {
+        int sel = grid.hasFocus() ? grid.getSelectedItemPosition() : -1;
+        int first = grid.getFirstVisiblePosition();
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            View c = grid.getChildAt(i);
+            Object t = c.getTag();
+            if (!(t instanceof Holder)) continue;
+            Holder h = (Holder) t;
+            boolean on = first + i == sel;
+            if (h.lit != on) { h.lit = on; styleTile(c, h, on, animations); }
+        }
     }
 
     private void styleTile(View v, Holder h, boolean on, boolean animate) {
         h.bg.setColor(on ? CARD_ON : CARD);
-        h.bg.setStroke(dp(on ? 2 : 1), on ? ACCENT : STROKE);
+        h.ring.setStroke(dp(on ? 3 : 1), on ? ACCENT : STROKE);
         h.label.setTextColor(on ? TEXT : DIM);
         float s = on ? 1.08f : 1f;
         if (animate) v.animate().scaleX(s).scaleY(s).setDuration(110).start();
@@ -1368,6 +1389,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         }
         shown.addAll(rest);
         adapter.notifyDataSetChanged();
+        grid.post(highlightRefresher);
         updateFooter();
         if (firstFocus && !shown.isEmpty()) { firstFocus = false; talkChip.requestFocus(); }
     }
