@@ -41,8 +41,9 @@ adb connect <TV-IP>
 adb install app-release.apk
 adb shell pm grant com.aether.one android.permission.RECORD_AUDIO
 ```
-Or copy the APK to a USB stick and open it with a file manager on the TV. Then press **Home** and choose Aether One → Always.
-For TVs that don't let you change the home app, see `rom/README.md`.
+Or copy the APK to a USB stick and open it with a file manager on the TV. On first start, Android asks **"Set Aether One as your default home app?"** Choose Aether One, then **Set as default**.
+
+**Google TV (Chromecast with Google TV, Sony/TCL/Hisense Google TV):** Google TV keeps the remote's HOME button for its own launcher even after you choose another default. Fix it once: **SETUP → tick "Google TV fix: HOME button always opens Aether One" → Save**. Then switch on **Aether One Home button** in the Accessibility screen that opens. This service only notices when Google's home screen opens and reads nothing else. On TVs without an Accessibility menu, see `rom/README.md` for the ADB method.
 
 ## Setup
 **Easiest:** press **PHONE** on the TV, scan the QR code with your phone (same Wi-Fi), fill in the page and tap **SAVE TO TV**. Or use the **SETUP** button with the remote.
@@ -78,6 +79,16 @@ Big AI companies don't let other apps sign in with your ChatGPT, Gemini or Claud
 | Anything else | The AI answers in the language you used |
 
 **Remote keys:** OK opens an app · Hold OK or MENU shows app options (pin, move, hide, info, uninstall) · BACK stops the assistant or clears search · HOME jumps to the top.
+
+## Tested on
+Every build is automatically installed and used on **Google TV (Android 14)** and **Android TV (Android 11)** system images on GitHub. The tests cover launch, the Home-app prompt, typed commands (English and Hinglish), free AI chat, free AI images, app grid navigation and options, phone QR setup with a real form post, weather, Setup and memory, with crash and freeze (ANR) checks. Test screenshots and logs are published to the `build-output` branch.
+
+| Measured | Android TV 11 | Google TV 14 |
+|---|---|---|
+| Aether One, home screen idle | ~25 MB | ~25 MB |
+| Google's own launcher | ~36 MB | ~63 MB |
+| Aether One after AI chat + image | ~28–34 MB | ~34–39 MB |
+| Crashes / freezes | none | none |
 
 ## Honest limits
 - Speech recognition comes from the TV, usually the Google app. Without it, use **ASK** to type.
