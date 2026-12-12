@@ -155,6 +155,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        final long createdAt = SystemClock.uptimeMillis();
         den = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("aether", MODE_PRIVATE);
         animations = prefs.getBoolean("anim", true);
@@ -185,8 +186,11 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         if (animations) hud.boot();
         getWindow().getDecorView().post(new Runnable() {
             @Override public void run() {
-                if (Build.VERSION.SDK_INT >= 24)
-                    readyMs = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis();
+                long now = SystemClock.uptimeMillis();
+                // Count from process start on a cold start; if the process was already alive
+                // (e.g. started by the HOME-button service), count from this screen's creation.
+                long fromProcess = Build.VERSION.SDK_INT >= 24 ? now - android.os.Process.getStartUptimeMillis() : -1;
+                readyMs = fromProcess > 0 && fromProcess < 5000 ? fromProcess : now - createdAt;
                 updateFooter();
             }
         });
