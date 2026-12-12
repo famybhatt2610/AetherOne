@@ -79,7 +79,16 @@ pss mem_1_home_idle
 log "HOME key -> should open Aether One"
 adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
 key KEYCODE_HOME; sleep 5; shot 02_after_home_key
-adb shell dumpsys activity activities 2>/dev/null | grep -m3 -E "ResumedActivity" | tr -d '\r' > "$OUT/top_after_home.txt"
+adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "ResumedActivity" | tr -d '\r' > "$OUT/top_after_home.txt"
+log "HOME with default-home only: $(cat "$OUT/top_after_home.txt")"
+log "switching on the optional Google TV HOME-button fix (what the user does once in Accessibility)"
+adb shell settings put secure enabled_accessibility_services $PKG/$PKG.HomeButtonService
+adb shell settings put secure accessibility_enabled 1
+sleep 4
+adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
+key KEYCODE_HOME; sleep 6; shot 02b_home_key_with_fix
+adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "ResumedActivity" | tr -d '\r' > "$OUT/top_after_home_fix.txt"
+log "HOME with fix: $(cat "$OUT/top_after_home_fix.txt")"
 
 log "typed commands"
 ask "what%stime%sis%sit" 03_cmd_time 5

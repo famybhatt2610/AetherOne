@@ -203,6 +203,14 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         }
         if (firstRun) {
             ui.postDelayed(new Runnable() { @Override public void run() { askDefaultHome(false); } }, 5000);
+            if (isInstalled("com.google.android.apps.tv.launcherx") || isInstalled("com.google.android.tvlauncher")) {
+                ui.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!homeServiceOn() && hud.getState() == HudView.IDLE)
+                            showReply("Tip: so the remote's HOME button opens Aether One, go to SETUP and tick \"Google TV fix\".", false);
+                    }
+                }, 20000);
+            }
             replyText.setText("Welcome! Free AI is ready — press TALK or ASK. Press PHONE to set up comfortably from your phone.");
         }
     }
@@ -894,6 +902,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         final CheckBox saver = check(l, "Clock screensaver after 5 minutes idle", prefs.getBoolean("saver", true));
         final CheckBox unhide = check(l, "Show all hidden apps again (" + hidden.size() + " hidden)", false);
         final CheckBox makeHome = check(l, "Make Aether One the TV's Home screen (asks Android)", false);
+        final CheckBox homeBtn = check(l, "Google TV fix: HOME button always opens Aether One" + (homeServiceOn() ? " (on)" : " (needs one-time permission)"), homeServiceOn() && prefs.getBoolean("home_override", true));
         final EditText pin = field(l, "PIN to lock Setup (empty = no lock)", prefs.getString("pin", ""), true);
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
 
@@ -925,6 +934,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                     if (unhide.isChecked()) { hidden.clear(); saveSets(); }
                     applySettings(cityChanged);
                     if (makeHome.isChecked()) ui.postDelayed(() -> askDefaultHome(true), 600);
+                    prefs.edit().putBoolean("home_override", homeBtn.isChecked()).apply();
+                    if (homeBtn.isChecked() && !homeServiceOn()) ui.postDelayed(this::openHomeServiceSettings, 900);
                     respond("Configuration saved, " + brain.title() + ".");
                 })
                 .setNegativeButton("Cancel", null)
@@ -949,6 +960,22 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         } catch (Exception e) {
             if (userAsked) respond("This TV doesn't let apps change the Home screen. Open Aether One from the apps row instead, or see the guide for the ADB method.");
         }
+    }
+
+    /** True when the optional HOME-button accessibility service is switched on. */
+    private boolean homeServiceOn() {
+        try {
+            String list = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            return list != null && list.contains(getPackageName() + "/");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void openHomeServiceSettings() {
+        respond("In the next screen, open Aether One Home button and switch it on, " + brain.title() + ".");
+        try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+        catch (Exception e) { toast("Open Settings > Accessibility > Aether One Home button"); }
     }
 
     /** Re-applies every setting after Setup or the phone page saved them. */
@@ -1060,6 +1087,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         if (phoneDialog != null) phoneDialog.dismiss();
         applySettings(cityChanged);
         respond("Settings received from your phone, " + brain.title() + ".");
+    }
+
+    private boolean isInstalled(String pkg) {
+        try { getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
     }
 
     private static void putOrDefault(SharedPreferences.Editor e, Map<String, String> f, String key, String def) {
