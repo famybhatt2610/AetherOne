@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.aether.one'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.aether.one'
+        minSdk 21
+        targetSdk 34
+        versionCode 3
+        versionName '3.0'
+        // Only English + Hindi framework strings are kept -> smaller APK
+        resourceConfigurations += ['en', 'hi']
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
+    packaging {
+        resources { excludes += ['META-INF/**', 'kotlin/**', '**.properties'] }
+    }
+}
+
+// Zero dependencies. Speech, TTS, JSON, HTTP and images all come from Android itself.

@@ -1,0 +1,4 @@
+-keep class com.aether.one.MainActivity { *; }
+-keep class com.aether.one.HudView { *; }
+-allowaccessmodification
+-repackageclasses ''

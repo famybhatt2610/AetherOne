@@ -1,0 +1,31 @@
+// Drop this folder into your ROM tree, e.g. vendor/aether/
+// and put the built APK next to this file as AetherOne.apk
+
+android_app_import {
+    name: "AetherOne",
+    apk: "AetherOne.apk",
+    presigned: true,
+    privileged: true,
+    product_specific: true,
+    dex_preopt: {
+        enabled: true,
+    },
+    // Replace the stock TV home screens so Aether HUD is the only launcher
+    overrides: [
+        "TvLauncher",
+        "LeanbackLauncher",
+        "TvLauncherX",
+        "Launcher3",
+        "Launcher3QuickStep",
+        "TvSampleLeanbackLauncher",
+    ],
+    required: ["default-permissions-aether.xml"],
+}
+
+// Grants the microphone permission at first boot (no permission popup)
+prebuilt_etc {
+    name: "default-permissions-aether.xml",
+    src: "default-permissions-aether.xml",
+    sub_dir: "default-permissions",
+    product_specific: true,
+}

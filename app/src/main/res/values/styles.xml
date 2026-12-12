@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aether One</string>
+
+    <style name="Aether" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorAccent">#00E5FF</item>
+        <item name="android:colorPrimary">#04050B</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowContentTransitions">false</item>
+    </style>
+
+    <style name="AetherDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#00E5FF</item>
+    </style>
+</resources>
