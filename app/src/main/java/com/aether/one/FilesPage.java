@@ -71,7 +71,7 @@ final class FilesPage extends Page {
         leftScroll.setVerticalScrollBarEnabled(false);
         Ui.noClip(leftScroll);
         LinearLayout left = ui.col();
-        left.setPadding(ui.dp(4), 0, ui.dp(10), ui.dp(30));
+        left.setPadding(ui.dp(8), ui.dp(4), ui.dp(10), ui.dp(30));
         left.addView(ui.section("Storage"), ui.lpm(-2, -2, 2, 2, 0, 6));
         volumesBox = ui.col();
         left.addView(volumesBox);
@@ -83,7 +83,7 @@ final class FilesPage extends Page {
             TextView b = ui.button(pl[0], pl[1], false, v -> open(new File(Environment.getExternalStorageDirectory(), pl[0])));
             left.addView(b, ui.lpm(-1, -2, 0, 0, 0, 8));
         }
-        root.addView(leftScroll, ui.lp(230, -1));
+        root.addView(Ui.clipped(leftScroll), ui.lp(230, -1));
         leftScroll.addView(left);
 
         // ---- right: path, toolbar, list
@@ -121,7 +121,7 @@ final class FilesPage extends Page {
             }
             return false;
         });
-        right.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        right.addView(Ui.clipped(list), new LinearLayout.LayoutParams(-1, 0, 1f));
         emptyText = ui.text("", 14, Ui.FAINT);
         right.addView(emptyText, ui.lpm(-2, -2, 8, 6, 0, 0));
         rightFrame.addView(right, new FrameLayout.LayoutParams(-1, -1));

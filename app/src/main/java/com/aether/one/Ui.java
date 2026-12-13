@@ -233,6 +233,18 @@ final class Ui {
         return f;
     }
 
+    /**
+     * Wraps a scrolling panel so its scrolled-away content is cut at its edges. (Rows and
+     * columns here let focused cards grow past their bounds, and a child is only clipped
+     * when its parent clips.)
+     */
+    static android.widget.FrameLayout clipped(View v) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(v.getContext());
+        f.setClipChildren(true);
+        f.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        return f;
+    }
+
     static void noClip(ViewGroup g) {
         g.setClipChildren(false);
         g.setClipToPadding(false);

@@ -122,7 +122,7 @@ final class AppsPage extends Page {
             @Override public void onScroll(AbsListView view, int first, int visible, int total) { }
         });
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        col.addView(grid, glp);
+        col.addView(Ui.clipped(grid), glp);
         rebuild();
         return col;
     }

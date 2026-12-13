@@ -77,7 +77,7 @@ final class JarvisPage extends Page {
         convo.setPadding(ui.dp(20), ui.dp(14), ui.dp(20), ui.dp(14));
         convoScroll.addView(convo, new FrameLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, 0, 1f);
-        right.addView(convoScroll, cl);
+        right.addView(Ui.clipped(convoScroll), cl);
         right.addView(ui.section("Try saying"), ui.lpm(-2, -2, 4, 12, 0, 0));
         HorizontalScrollView hs = new HorizontalScrollView(a);
         hs.setHorizontalScrollBarEnabled(false);
