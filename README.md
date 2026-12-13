@@ -1,4 +1,4 @@
-# Aether One 4.1: futuristic AI home screen for every TV
+# Aether One: futuristic AI home screen for every TV
 
 **One small app** (about 170 KB) that replaces your TV home screen: a sci-fi interface, a **hologram AI assistant (Jarvis)** that understands Hindi, English and Hinglish, **J.A.R.V.I.S-style icons for every app**, a full **file manager**, a **web browser**, an **app store page** and Android-TV-style **settings**. It fits **every TV size** (720p, 1080p, 4K, any density) by itself, sets itself up on first start, and keeps its memory **under 40 MB**.
 
@@ -105,18 +105,19 @@ Aether One checks once a day (or Settings → Updates → *Check for a new versi
 Every push to `main` builds the APK on GitHub Actions and installs and uses it on TV emulators. Locally: open the folder in Android Studio, or run `./gradlew assembleRelease`.
 
 ## Tested on
-Every build is installed and used automatically on **five TV system images**: Android TV 5.1, 9 and 11, and Google TV 14 and 16. The test goes through the whole launcher the way a person would: setup, widgets (menu, add/remove), the app grid and app options, Jarvis (calculator, units, currency, world time, a Wikipedia-backed AI answer, weather tomorrow), the file manager (open a photo and a text file, unzip, play a video, rename, phone transfer up and down plus two security checks), the browser, the Store, Google sign-in, Bluetooth, date and time, system update, clear cache, the factory-reset screen, phone setup with a real form, and the HOME button. Screenshots and logs go to the `build-output` branch.
+Every build is installed and used automatically on **five TV system images**: Android TV 5.1, 9 and 11, and Google TV 14 and 16. The test goes through the whole launcher the way a person would: setup, widgets, the app grid and app options, Jarvis (calculator, units, currency, world time, a Wikipedia-backed AI answer, weather), the file manager (photo, text, unzip, video, rename, phone transfer up and down plus two security checks), the browser, the Store, Google sign-in, settings shortcuts, the factory-reset screen, phone setup, **backup**, **show from phone**, **install from a link**, the HOME button, and finally **five screen setups on each TV** (720p; 1080p at 160 and 240 dpi; 4K at 640 and 320 dpi). Aether Web is screenshotted in Chrome at 720p, 1080p and 4K with live weather and answers. Screenshots and logs are on the `build-output` branch.
 
-Results of the build in the latest release (memory is the app's real total, PSS):
+Results of the build in the latest release (4.0.15, build 1015; memory is the app's real total, PSS):
 
 | | Android TV 5.1 | Android TV 9 | Android TV 11 | Google TV 14 | Google TV 16 |
 |---|---|---|---|---|---|
 | Crashes / freezes | none | none | none | none | none |
-| Home screen, idle | 16 MB | 28 MB | 30 MB | 36 MB | 27 MB |
-| After AI answers | 22 MB | 37 MB | 35 MB | 41 MB | 34 MB |
-| Another app in front | 21 MB | 35 MB | 47 MB | 38 MB | 29 MB |
-| Back on the home screen | 24 MB | 35 MB | 38 MB | 47 MB | 38 MB |
-| TV's own launcher | 49 MB | 41 MB | 39 MB | 61 MB | 60 MB |
+| Home screen, idle | 17 MB | 27 MB | 29 MB | 37 MB | 32 MB |
+| After AI answers | 23 MB | 32 MB | 31 MB | 37 MB | 29 MB |
+| Another app in front | 12 MB | 25 MB | 27 MB | 25 MB | 20 MB |
+| Back on the home screen | 16 MB | 26 MB | 29 MB | 31 MB | 23 MB |
+| TV's own launcher (for comparison) | 49 MB | 41 MB | 43 MB | 61 MB | 73 MB |
 | HOME button | Android asks once which home to use | Aether One | Aether One | Aether One | Aether One (with the HOME fix) |
+| 4K screen, home | 17 MB | 31 MB | 29 MB | 30 MB | 24 MB |
 
-All 35 test steps pass on all five versions. Memory varies by a few MB from run to run. Right after you switch screens Android can briefly keep a second, already-closed copy of the home screen until it cleans up, which shows in the "another app in front" column on some versions.
+No crashes or freezes on any version, and the layout is identical on every screen setup. Memory never went above 37 MB (the limit is 40 MB). It varies by a few MB from run to run.
