@@ -38,9 +38,9 @@ final class StorePage extends Page {
     static final String[] CATEGORIES = {"Streaming", "India", "Music", "Kids", "Cast & mirror", "Browsers", "Tools"};
 
     static final Item[] CATALOG = {
-            new Item("YouTube", "Streaming", "Videos, live and music", true, true, 0xFFCC2B2B, "com.google.android.youtube.tv"),
+            new Item("YouTube", "Streaming", "Videos, live and music", true, true, 0xFFCC2B2B, "com.google.android.youtube.tv", "com.amazon.firetv.youtube"),
             new Item("Netflix", "Streaming", "Films and series", true, true, 0xFFB20710, "com.netflix.ninja"),
-            new Item("Prime Video", "Streaming", "Amazon originals", true, true, 0xFF1A98FF, "com.amazon.amazonvideo.livingroom"),
+            new Item("Prime Video", "Streaming", "Amazon originals", true, true, 0xFF1A98FF, "com.amazon.amazonvideo.livingroom", "com.amazon.firebat", "com.amazon.avod.thirdpartyclient"),
             new Item("Disney+", "Streaming", "Disney, Pixar, Marvel", false, false, 0xFF113CCF, "com.disney.disneyplus"),
             new Item("Apple TV", "Streaming", "Apple originals", false, false, 0xFF555555, "com.apple.atve.androidtv.appletv"),
             new Item("Plex", "Streaming", "Your media + free TV", true, false, 0xFFE5A00D, "com.plexapp.android"),
@@ -60,7 +60,7 @@ final class StorePage extends Page {
             new Item("Spotify", "Music", "Music and podcasts", false, true, 0xFF1DB954, "com.spotify.tv.android"),
             new Item("JioSaavn", "Music", "Bollywood music", false, false, 0xFF2BC5B4, "com.jio.media.jiobeats"),
 
-            new Item("YouTube Kids", "Kids", "Safe videos for kids", true, false, 0xFFE53935, "com.google.android.youtube.tvkids"),
+            new Item("YouTube Kids", "Kids", "Safe videos for kids", true, false, 0xFFE53935, "com.google.android.youtube.tvkids", "com.amazon.firetv.youtube.kids"),
 
             new Item("AirScreen", "Cast & mirror", "AirPlay, Cast, Miracast", false, true, 0xFF1E88E5, "com.ionitech.airscreen"),
 
@@ -101,6 +101,7 @@ final class StorePage extends Page {
         top.addView(ui.button("Open Play Store", "store", true, v -> a.openPlayStore(null)));
         top.addView(ui.button("Search Play Store", "search", false, v -> a.searchPlayStore()), ui.lpm(-2, -2, 12, 0, 0, 0));
         top.addView(ui.button("Update apps", "update", false, v -> a.openPlayStoreUpdates()), ui.lpm(-2, -2, 12, 0, 0, 0));
+        top.addView(ui.button("Install from link", "download", false, v -> a.installFromLink()), ui.lpm(-2, -2, 12, 0, 0, 0));
         TextView note = ui.text("Apps install from Google Play. Each streaming app asks you to sign in once.", 12, Ui.FAINT);
         top.addView(note, ui.lpm(-2, -2, 18, 0, 0, 0));
         col.addView(top, ui.lpm(-1, -2, 6, 4, 0, 6));

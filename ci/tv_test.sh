@@ -5,6 +5,11 @@ APK="$1"; OUT="$2"; mkdir -p "$OUT"
 PKG=com.aether.one
 log()  { echo "[$(date +%T)] $*" | tee -a "$OUT/steps.txt"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; log "screenshot $1"; }
+shot_small() {   # 4K screenshots are stored at 1920 px wide
+  adb exec-out screencap -p > /tmp/big.png 2>/dev/null
+  if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i /tmp/big.png -vf "scale='min(1920,iw)':-2" "$OUT/$1.png"; else cp /tmp/big.png "$OUT/$1.png"; fi
+  log "screenshot $1 ($(python3 -c "import struct;d=open('/tmp/big.png','rb').read(24);print('%dx%d'%struct.unpack('>II',d[16:24]))" 2>/dev/null))"
+}
 key()  { adb shell input keyevent "$@"; sleep 1; }
 typ()  { adb shell input text "$1"; sleep 1; }
 # After a test tap the TV is in touch mode; one UP press returns it to remote mode (no-op otherwise).
@@ -178,8 +183,30 @@ page settings; tap_text "Date & time" 4; log "date opened: $(top)"; key KEYCODE_
 page settings; for i in 1 2 3 4 5; do key KEYCODE_DPAD_DOWN; done; tap_text "System update" 4; log "system update opened: $(top)"; shot 34_system_update; key KEYCODE_BACK; sleep 2
 page settings; key KEYCODE_DPAD_DOWN; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do key KEYCODE_DPAD_DOWN; done; sleep 1; shot 35_settings_bottom
 tap_text "Clear cache" 2; tap_text "Reset" 3; shot 36_after_clear_cache
-page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; for i in 1 2 3 4 5 6; do key KEYCODE_DPAD_RIGHT; done; tap_text "Factory reset TV" 2; shot 37_factory_confirm
+page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; for i in 1 2 3 4 5 6 7 8; do key KEYCODE_DPAD_RIGHT; done; tap_text "Factory reset TV" 2; shot 37_factory_confirm
 tap_text "Continue" 4; log "factory reset screen: $(top)"; shot 38_factory_screen; key KEYCODE_BACK; sleep 2; key KEYCODE_BACK
+
+log "backup and restore"
+page settings; page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; tap_text "Back up Aether" 4; shot 38b_backup_saved
+uidump; grep -o 'Saved to:[^"]*' /tmp/u.xml | head -1 | sed 's/^/    /' >> "$OUT/steps.txt"
+adb shell ls -l /sdcard/Download/Aether-backup.json >> "$OUT/steps.txt" 2>&1
+key KEYCODE_BACK
+tap_text "Restore backup" 4; shot 38c_restore_list; key KEYCODE_BACK
+
+log "show from phone (any phone, iPhone too)"
+page settings; page settings; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; tap_text "Show from phone" 4; shot 38d_show_from_phone
+uidump; URL=$(grep -o 'http://[0-9.]*:[0-9]*/[a-z0-9]*' /tmp/u.xml | head -1); log "show URL: $URL"
+if [ -n "$URL" ]; then
+  PORT=$(echo "$URL" | sed -E 's#http://[^:]+:([0-9]+)/.*#\1#'); TOKEN=${URL##*/}
+  adb forward tcp:$PORT tcp:$PORT
+  CODE=$(curl -s -m 20 -o /dev/null -w "%{http_code}" -T /tmp/aethertest/photo.png "http://127.0.0.1:$PORT/$TOKEN/up?name=holiday.png")
+  sleep 4; log "photo sent from phone: HTTP $CODE, now on screen: $(top)"; shot 38e_photo_on_tv
+  key KEYCODE_BACK; sleep 1; key KEYCODE_BACK
+fi
+
+log "install a third-party app from a link"
+page store; tap_text "Install from link" 3; typ "https://github.com/famybhatt2610/AetherOne/releases/download/latest/AetherOne.apk"; tap_text "Download" 25
+log "after download: $(top)"; shot 38f_install_from_link; key KEYCODE_BACK; sleep 2; key KEYCODE_BACK
 
 log "probing system settings screens on this TV"
 for a in android.settings.SETTINGS android.settings.WIFI_SETTINGS android.settings.BLUETOOTH_SETTINGS android.settings.DISPLAY_SETTINGS \
@@ -213,6 +240,19 @@ adb shell settings put secure enabled_accessibility_services $PKG/$PKG.HomeButto
 adb shell settings put secure accessibility_enabled 1
 sleep 4; adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
 key KEYCODE_HOME; sleep 6; log "HOME with fix: $(top)"; shot 42_home_button_fix
+
+# ------------------------------------------------------------------ every TV size
+log "every TV size: resolution and density"
+for cfg in "1280x720 213 720p" "1920x1080 160 1080p-160dpi" "1920x1080 240 1080p-240dpi" "3840x2160 640 4k" "3840x2160 320 4k-320dpi"; do
+  set -- $cfg
+  adb shell wm size $1; adb shell wm density $2; sleep 4
+  adb shell am force-stop $PKG; sleep 2
+  adb shell am start -n $PKG/.MainActivity --es page home >/dev/null 2>&1; sleep 10
+  shot_small "size_$3_home"
+  page apps; shot_small "size_$3_apps"
+  [ "$3" = "4k" ] && { page home; sleep 4; pss mem_6_4k_home $PKG; }
+done
+adb shell wm size reset; adb shell wm density reset; sleep 4
 
 # ------------------------------------------------------------------ memory + crashes
 adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 15

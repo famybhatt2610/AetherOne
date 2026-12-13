@@ -24,3 +24,6 @@ curl -s -m 20 -w "\nHTTP %{http_code}\n" "https://api.frankfurter.dev/v1/latest?
 echo; curl -s -m 20 -w "\nHTTP %{http_code}\n" "https://api.frankfurter.app/latest?from=USD&to=INR" | head -c 300
 echo; echo "== GitHub latest release (updater)"
 curl -s -m 20 -w "\nHTTP %{http_code}\n" "https://api.github.com/repos/famybhatt2610/AetherOne/releases/latest" | grep -E '"name"|HTTP' | head -5
+echo; echo "== City from IP (first start)"
+curl -s -m 20 -w "\nHTTP %{http_code}\n" "https://ipwho.is/?fields=success,city" | head -c 200
+echo; curl -s -m 20 -w "\nHTTP %{http_code}\n" -A "AetherOne" "https://ipapi.co/json/" | head -c 300

@@ -146,9 +146,33 @@ jobs:
           name: test-${{ matrix.name }}
           path: results/${{ matrix.name }}/
 
-  # 3. Publish APK + test results to the build-output branch, and the APK as a release
+  # 3. Aether Web (for Samsung, LG and other smart TVs) in a real browser with real internet
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Screenshot Aether Web at 720p, 1080p and 4K
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p web
+          P="file://$PWD/docs/index.html"
+          shoot() { google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=$1 --virtual-time-budget=30000 --screenshot="$PWD/web/$2.png" "$3" > /dev/null 2>&1 || true; }
+          shoot 1280,720 web-720p-home "$P"
+          shoot 1920,1080 web-1080p-home "$P"
+          shoot 3840,2160 web-4k-home "$P"
+          shoot 1920,1080 web-1080p-jarvis-answer "$P?ask=Who+was+APJ+Abdul+Kalam%3F"
+          shoot 1920,1080 web-1080p-jarvis-currency "$P?ask=100+dollars+to+rupees"
+          ls -l web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web
+          path: web/
+
+  # 4. Publish APK + test results to the build-output branch, and the APK as a release
   publish:
-    needs: [build, tv-test]
+    needs: [build, tv-test, web]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -162,6 +186,7 @@ jobs:
           mkdir -p site/tests
           cp -r all/build/* site/ 2>/dev/null || echo "FAILED" > site/STATUS
           for d in all/test-*; do [ -d "$d" ] && cp -r "$d" "site/tests/${d#all/test-}"; done
+          [ -d all/web ] && cp -r all/web site/web
           cd site
           git init -q
           git checkout -q -b build-output

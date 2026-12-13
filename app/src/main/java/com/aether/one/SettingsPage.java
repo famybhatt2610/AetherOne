@@ -49,6 +49,7 @@ final class SettingsPage extends Page {
         r.addView(t("bluetooth", "Bluetooth & remotes", "Pair remotes, speakers", v -> a.openAny(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
                 new Intent(Settings.ACTION_SETTINGS))));
         r.addView(t("cast", "Cast & mirror", "Phone → TV screen", v -> a.castHelp()));
+        r.addView(t("phone", "Show from phone", "Photos & videos, iPhone too", v -> a.showFromPhone()));
         r.addView(t("tv", "Inputs", "HDMI and Live TV", v -> a.openAny(new Intent("android.settings.TV_INPUT_SETTINGS"),
                 new Intent("com.android.tv.settings.inputs"), new Intent(Settings.ACTION_SETTINGS))));
 
@@ -79,6 +80,7 @@ final class SettingsPage extends Page {
         r.addView(t("bolt", "Theme colour", Ui.ACCENT_NAMES[a.prefs.getInt("accent", 0)], v -> a.pickAccent()));
         r.addView(t("image", "Background", a.backgroundName(), v -> a.pickBackground()));
         r.addView(t("widget", "Home widgets", "Add, remove, reorder", v -> a.addWidgetDialog()));
+        r.addView(t("jarvis", "App icons", a.jarvisIcons() ? "J.A.R.V.I.S style" : "Original banners", v -> a.toggleIconStyle()));
         r.addView(t("pointer", "Animations", a.prefs.getBoolean("anim", true) ? "On" : "Off (fastest)", v -> a.toggleAnimations()));
         r.addView(t("clock", "Screensaver", a.prefs.getBoolean("saver", true) ? "Clock after 5 min" : "Off", v -> a.toggleSaver()));
 
@@ -90,6 +92,8 @@ final class SettingsPage extends Page {
         r.addView(t("lock", "PIN lock", a.prefs.getString("pin", "").isEmpty() ? "Off" : "On", v -> a.withPin(a::setPin)));
 
         r = section("Reset");
+        r.addView(t("upload", "Back up Aether", "To USB drive or phone", v -> a.backupSettings()));
+        r.addView(t("download", "Restore backup", "After a reset or on a new TV", v -> a.restoreSettings()));
         r.addView(t("trash", "Clear cache", "Free space used by Aether", v -> a.reset("cache")));
         r.addView(t("jarvis", "Reset Jarvis & AI", "Keys, modes, conversation", v -> a.reset("ai")));
         r.addView(t("widget", "Reset home layout", "Widgets, favourites, theme", v -> a.reset("layout")));

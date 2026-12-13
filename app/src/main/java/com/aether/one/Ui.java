@@ -30,7 +30,7 @@ final class Ui {
     static final int[] ACCENTS = {0xFF00E5FF, 0xFFB388FF, 0xFFFFC857, 0xFF36F1A6, 0xFFFF5C7A, 0xFFDDEEFF};
     static final String[] ACCENT_NAMES = {"Cyan", "Violet", "Gold", "Emerald", "Crimson", "Ice white"};
 
-    static final int MARGIN_H = 48, MARGIN_V = 22, GAP = 16, RADIUS = 16;
+    static final int MARGIN_H = 48, MARGIN_V = 27, GAP = 16, RADIUS = 16;
     static final DecelerateInterpolator EASE = new DecelerateInterpolator(2f);
 
     final Context c;

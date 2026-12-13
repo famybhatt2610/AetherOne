@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether One · Web</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#03060c;color:#eaf6ff;font-family:Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;-webkit-transform-origin:0 0;transform-origin:0 0;overflow:hidden;
+ background:radial-gradient(circle at 15% 5%,rgba(0,229,255,.16),rgba(0,229,255,0) 55%),radial-gradient(circle at 90% 95%,rgba(179,136,255,.14),rgba(179,136,255,0) 50%),linear-gradient(#08121f,#050911 55%,#04060d)}
+#top{position:absolute;left:96px;right:96px;top:54px;height:64px;display:-webkit-box;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+#brand{font-size:30px;font-weight:300;letter-spacing:9px;margin:0 40px 0 14px}
+.tab{font-size:22px;letter-spacing:3px;color:#8aa3b8;padding:12px 26px;border-radius:40px;margin-right:8px;border:2px solid transparent}
+.tab.sel{color:#00e5ff;border-color:rgba(0,229,255,.4);background:rgba(0,229,255,.09)}
+#clock{font-size:42px;font-weight:300}
+#net{margin-left:auto;font-size:18px;letter-spacing:3px;color:#5d7389;margin-right:20px}
+.page{position:absolute;left:96px;right:96px;top:150px;bottom:54px;display:none}
+.page.on{display:block}
+.row{display:-webkit-box;display:-webkit-flex;display:flex;margin-bottom:34px}
+.sec{font-size:18px;letter-spacing:6px;color:#00e5ff;margin:0 0 14px 4px}
+.card{position:relative;background:rgba(255,255,255,.055);border:2px solid rgba(255,255,255,.09);border-radius:30px;margin-right:30px;padding:26px 32px;-webkit-box-sizing:border-box;box-sizing:border-box;-webkit-transition:-webkit-transform .15s;transition:transform .15s}
+.f:focus,.f.foc{outline:none;border-color:#00e5ff;box-shadow:0 0 0 2px #00e5ff,0 0 34px rgba(0,229,255,.35);-webkit-transform:scale(1.05);transform:scale(1.05);background:rgba(0,229,255,.12)}
+.tab.foc,.tab:focus{border-color:#00e5ff;color:#fff;background:rgba(0,229,255,.22);-webkit-transform:none;transform:none;box-shadow:none}
+.big{font-size:96px;font-weight:200;line-height:1}
+.dim{color:#8aa3b8}.faint{color:#5d7389}
+.t20{font-size:20px}.t24{font-size:24px}.t30{font-size:30px}.t40{font-size:40px;font-weight:300}
+.link{width:250px;height:150px;font-size:26px}
+.link small{display:block;font-size:18px;color:#8aa3b8;margin-top:8px}
+.chip{display:inline-block;font-size:21px;letter-spacing:1px;padding:14px 26px;border-radius:40px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);margin:0 14px 14px 0}
+.btn{display:inline-block;font-size:22px;letter-spacing:3px;padding:16px 34px;border-radius:40px;border:2px solid rgba(0,229,255,.5);color:#00e5ff;margin-right:16px;text-transform:uppercase}
+input.f{font-size:28px;color:#eaf6ff;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.14);border-radius:40px;padding:16px 30px;width:900px;outline:none}
+#convo{height:560px;overflow:hidden;font-size:28px;line-height:1.35;font-weight:300}
+#convo .q{color:#00e5ff;font-style:italic;font-size:23px;margin-top:20px}
+#convo .src{color:#5d7389;font-size:18px;margin-top:6px}
+.wd{display:inline-block;width:150px;text-align:center;margin-right:16px}
+#note{position:absolute;left:96px;bottom:20px;font-size:17px;color:#4b6075}
+</style>
+</head>
+<body>
+<div id="stage">
+ <div id="top">
+  <svg width="44" height="44" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#00e5ff" stroke-width="1.6"/><circle cx="12" cy="12" r="4" fill="none" stroke="#00e5ff" stroke-width="1.6"/><circle cx="12" cy="12" r="1.3" fill="#00e5ff"/></svg>
+  <div id="brand">AETHER</div>
+  <div class="tab f sel" data-page="home" tabindex="0">HOME</div>
+  <div class="tab f" data-page="jarvis" tabindex="0">JARVIS</div>
+  <div class="tab f" data-page="links" tabindex="0">WEB</div>
+  <div class="tab f" data-page="setup" tabindex="0">SETTINGS</div>
+  <div id="net">ONLINE</div><div id="clock">--:--</div>
+ </div>
+
+ <div class="page on" id="p-home">
+  <div class="row">
+   <div class="card f" tabindex="0" style="width:560px;height:300px" data-act="jarvis">
+    <div class="big" id="hTime">--:--</div>
+    <div class="t30" id="hDate" style="margin-top:22px"></div>
+    <div class="t24 dim" id="hGreet" style="margin-top:10px"></div>
+   </div>
+   <div class="card f" tabindex="0" style="width:660px;height:300px" data-act="setup">
+    <div class="sec">WEATHER</div>
+    <div class="row" style="margin:0"><div class="big" id="wTemp" style="font-size:88px">--&deg;</div>
+     <div style="margin-left:28px"><div class="t30" id="wSky">Finding your city&hellip;</div><div class="t24 dim" id="wPlace"></div><div class="t20 faint" id="wHiLo"></div></div></div>
+    <div class="t20 dim" id="wDays" style="margin-top:22px"></div>
+   </div>
+   <div class="card f" tabindex="0" style="width:460px;height:300px;padding:0" data-act="jarvis">
+    <canvas id="miniHolo" width="300" height="300" style="position:absolute;left:0;top:0"></canvas>
+    <div style="position:absolute;left:260px;top:40px;right:20px"><div class="sec">JARVIS</div><div class="t24" id="mLast">Press OK to ask anything.</div></div>
+   </div>
+  </div>
+  <div class="sec">QUICK LINKS</div>
+  <div class="row" id="quick"></div>
+  <div class="sec">WORLD CLOCK</div>
+  <div class="row t24" id="world"></div>
+ </div>
+
+ <div class="page" id="p-jarvis">
+  <canvas id="holo" width="620" height="720" style="position:absolute;left:0;top:-20px"></canvas>
+  <div style="position:absolute;left:660px;right:0;top:0">
+   <div class="sec" id="jState">JARVIS &middot; STANDBY</div>
+   <div class="card" style="margin:0 0 22px 0;height:600px;padding:20px 36px"><div id="convo"><div class="dim t30">Hello. Ask me anything &mdash; maths, units, currency, time anywhere, or any question. Answers come with their source.</div></div></div>
+   <input class="f" id="ask" type="text" placeholder="Ask Jarvis&hellip;" tabindex="0">
+   <div class="btn f" tabindex="0" id="askBtn">Ask</div>
+   <div style="margin-top:20px" id="chips"></div>
+  </div>
+ </div>
+
+ <div class="page" id="p-links">
+  <div class="sec">OPEN ON THIS TV&rsquo;S BROWSER</div>
+  <div class="row" id="links1"></div>
+  <div class="row" id="links2"></div>
+  <div class="t24 faint" style="max-width:1500px;line-height:1.5">Your TV&rsquo;s own apps (Netflix, Prime Video, YouTube app&hellip;) open from the TV&rsquo;s home screen &mdash; on Samsung, LG and other non-Android TVs no web page or outside app is allowed to start them.</div>
+ </div>
+
+ <div class="page" id="p-setup">
+  <div class="sec">YOUR CITY (FOR WEATHER)</div>
+  <input class="f" id="city" type="text" placeholder="e.g. Mumbai" tabindex="0"><div class="btn f" tabindex="0" id="saveCity">Save</div><div class="btn f" tabindex="0" id="autoCity">Find automatically</div>
+  <div class="sec" style="margin-top:44px">SPOKEN ANSWERS</div>
+  <div class="btn f" tabindex="0" id="voiceBtn">On</div>
+  <div class="sec" style="margin-top:44px">ABOUT</div>
+  <div class="t24 dim" style="max-width:1500px;line-height:1.5">Aether One Web runs in any smart TV browser (Samsung, LG, Hisense, Fire TV, Android TV) with nothing to install. On Android TV and Google TV, the full Aether One app replaces the home screen and adds the file manager, app launcher, voice and more: github.com/famybhatt2610/AetherOne</div>
+ </div>
+ <div id="note">Arrows move &middot; OK selects &middot; BACK returns home</div>
+</div>
+
+<script>
+(function () {
+"use strict";
+var ACCENT = "#00e5ff";
+var store = {
+  get: function (k, d) { try { var v = window.localStorage.getItem("aether." + k); return v === null ? d : v; } catch (e) { return d; } },
+  set: function (k, v) { try { window.localStorage.setItem("aether." + k, v); } catch (e) {} }
+};
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]; }); }
+
+/* ---------------- fit the 1920x1080 stage to any screen ---------------- */
+function fit() {
+  var w = window.innerWidth, h = window.innerHeight, s = Math.min(w / 1920, h / 1080);
+  var st = $("stage"), tf = "translate(" + Math.round((w - 1920 * s) / 2) + "px," + Math.round((h - 1080 * s) / 2) + "px) scale(" + s + ")";
+  st.style.webkitTransform = tf; st.style.transform = tf;
+}
+window.addEventListener("resize", fit); fit();
+
+/* ---------------- network ---------------- */
+function getJSON(url, ok, fail) {
+  var x = new XMLHttpRequest();
+  x.open("GET", url, true); x.timeout = 15000;
+  x.onload = function () { if (x.status >= 200 && x.status < 300) { try { ok(JSON.parse(x.responseText)); } catch (e) { if (fail) fail(); } } else if (fail) fail(); };
+  x.onerror = x.ontimeout = function () { if (fail) fail(); };
+  x.send();
+}
+function getText(url, ok, fail) {
+  var x = new XMLHttpRequest();
+  x.open("GET", url, true); x.timeout = 40000;
+  x.onload = function () { if (x.status >= 200 && x.status < 300) ok(x.responseText); else if (fail) fail(x.status); };
+  x.onerror = x.ontimeout = function () { if (fail) fail(0); };
+  x.send();
+}
+
+/* ---------------- clock & greeting ---------------- */
+var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"], MON = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+function two(n) { return (n < 10 ? "0" : "") + n; }
+function tick() {
+  var d = new Date(), t = two(d.getHours()) + ":" + two(d.getMinutes());
+  $("clock").innerHTML = t; $("hTime").innerHTML = t;
+  $("hDate").innerHTML = DAYS[d.getDay()] + ", " + d.getDate() + " " + MON[d.getMonth()];
+  var hr = d.getHours();
+  $("hGreet").innerHTML = hr < 12 ? "Good morning." : hr < 17 ? "Good afternoon." : "Good evening.";
+  $("net").innerHTML = navigator.onLine === false ? "OFFLINE" : "ONLINE";
+  renderWorld();
+}
+
+/* ---------------- world clock (works even on old browsers) ---------------- */
+var ZONES = {"london":["Europe/London",0,1],"new york":["America/New_York",-5,2],"dubai":["Asia/Dubai",4,0],"tokyo":["Asia/Tokyo",9,0],"singapore":["Asia/Singapore",8,0],
+ "sydney":["Australia/Sydney",10,3],"paris":["Europe/Paris",1,1],"berlin":["Europe/Berlin",1,1],"los angeles":["America/Los_Angeles",-8,2],"toronto":["America/Toronto",-5,2],
+ "mumbai":["Asia/Kolkata",5.5,0],"delhi":["Asia/Kolkata",5.5,0],"india":["Asia/Kolkata",5.5,0],"kolkata":["Asia/Kolkata",5.5,0],"bangalore":["Asia/Kolkata",5.5,0],"chennai":["Asia/Kolkata",5.5,0],
+ "hong kong":["Asia/Hong_Kong",8,0],"beijing":["Asia/Shanghai",8,0],"moscow":["Europe/Moscow",3,0],"riyadh":["Asia/Riyadh",3,0],"karachi":["Asia/Karachi",5,0],"dhaka":["Asia/Dhaka",6,0],
+ "kathmandu":["Asia/Kathmandu",5.75,0],"bangkok":["Asia/Bangkok",7,0],"jakarta":["Asia/Jakarta",7,0],"seoul":["Asia/Seoul",9,0],"cairo":["Africa/Cairo",2,0],"nairobi":["Africa/Nairobi",3,0],
+ "johannesburg":["Africa/Johannesburg",2,0],"sao paulo":["America/Sao_Paulo",-3,0],"mexico city":["America/Mexico_City",-6,0],"chicago":["America/Chicago",-6,2],"san francisco":["America/Los_Angeles",-8,2]};
+function lastSunday(y, m) { var d = new Date(Date.UTC(y, m + 1, 0)); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d; }
+function nthSunday(y, m, n) { var d = new Date(Date.UTC(y, m, 1)); var add = (7 - d.getUTCDay()) % 7 + (n - 1) * 7; d.setUTCDate(1 + add); return d; }
+function zoneNow(z) {
+  var now = new Date();
+  try {
+    var parts = new Intl.DateTimeFormat("en-US", {timeZone: z[0], hour: "numeric", minute: "2-digit", hour12: false, weekday: "long"}).format(now);
+    if (parts) return parts;
+  } catch (e) {}
+  var off = z[1], y = now.getUTCFullYear();
+  if (z[2] === 1 && now >= lastSunday(y, 2) && now < lastSunday(y, 9)) off += 1;          /* EU summer time */
+  if (z[2] === 2 && now >= nthSunday(y, 2, 2) && now < nthSunday(y, 10, 1)) off += 1;     /* US daylight time */
+  if (z[2] === 3 && !(now >= nthSunday(y, 3, 1) && now < nthSunday(y, 9, 1))) off += 1;    /* Sydney summer */
+  var t = new Date(now.getTime() + off * 3600000);
+  return DAYS[t.getUTCDay()] + " " + two(t.getUTCHours()) + ":" + two(t.getUTCMinutes());
+}
+function renderWorld() {
+  var cities = ["London", "New York", "Dubai", "Tokyo", "Sydney"], h = "";
+  for (var i = 0; i < cities.length; i++) h += '<div class="chip">' + cities[i] + " &nbsp;<b>" + esc(zoneNow(ZONES[cities[i].toLowerCase()])).replace(/^\w+,? /, "") + "</b></div>";
+  $("world").innerHTML = h;
+}
+
+/* ---------------- weather (Open-Meteo, free) ---------------- */
+var WMO = {0:"Clear",1:"Mainly clear",2:"Partly cloudy",3:"Cloudy",45:"Fog",48:"Fog",51:"Drizzle",53:"Drizzle",55:"Drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"};
+var weatherText = "";
+function loadWeather() {
+  var city = store.get("city", "");
+  if (!city) { guessCity(function (c) { if (c) { store.set("city", c); $("city").value = c; loadWeather(); } else $("wSky").innerHTML = "Press OK to set your city"; }); return; }
+  getJSON("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(city), function (g) {
+    if (!g.results || !g.results.length) { $("wSky").innerHTML = "City not found"; return; }
+    var r = g.results[0];
+    getJSON("https://api.open-meteo.com/v1/forecast?latitude=" + r.latitude + "&longitude=" + r.longitude +
+      "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=4&timezone=auto", function (w) {
+      var t = Math.round(w.current.temperature_2m), sky = WMO[w.current.weather_code] || "", d = w.daily;
+      $("wTemp").innerHTML = t + "&deg;"; $("wSky").innerHTML = sky; $("wPlace").innerHTML = esc(r.name);
+      $("wHiLo").innerHTML = "H " + Math.round(d.temperature_2m_max[0]) + "&deg; &nbsp;L " + Math.round(d.temperature_2m_min[0]) + "&deg;";
+      var h = "";
+      for (var i = 1; i < 4 && i < d.time.length; i++) {
+        var day = DAYS[new Date(d.time[i] + "T12:00:00").getDay()].substring(0, 3);
+        h += '<span class="wd">' + day + " " + Math.round(d.temperature_2m_max[i]) + "&deg;/" + Math.round(d.temperature_2m_min[i]) + "&deg;</span>";
+      }
+      $("wDays").innerHTML = h;
+      weatherText = "In " + r.name + " it's " + t + " degrees and " + sky.toLowerCase() + ", with a high of " + Math.round(d.temperature_2m_max[0]) + ".";
+      weatherTomorrow = d.time.length > 1 ? "Tomorrow in " + r.name + ": " + (WMO[d.weather_code[1]] || "").toLowerCase() + ", " + Math.round(d.temperature_2m_max[1]) + " degrees, low " + Math.round(d.temperature_2m_min[1]) + "." : "";
+    }, function () { $("wSky").innerHTML = "Weather unavailable"; });
+  }, function () { $("wSky").innerHTML = "Weather unavailable"; });
+}
+var weatherTomorrow = "";
+function guessCity(cb) {
+  getJSON("https://ipwho.is/?fields=success,city", function (o) { if (o && o.city) cb(o.city); else fallback(); }, fallback);
+  function fallback() { getJSON("https://ipapi.co/json/", function (o) { cb(o && o.city ? o.city : null); }, function () { cb(null); }); }
+}
+
+/* ---------------- hologram ---------------- */
+function Holo(canvas, still) {
+  var N = 200, pts = [], g = Math.PI * (3 - Math.sqrt(5)), c = canvas.getContext("2d");
+  for (var i = 0; i < N; i++) { var y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y); pts.push([Math.cos(g * i) * r, y, Math.sin(g * i) * r]); }
+  this.state = 0; var self = this, yaw = 0, last = 0;
+  function draw(ts) {
+    var W = canvas.width, H = canvas.height, cx = W / 2, cy = H * 0.44, R = Math.min(W, H * 0.9) * 0.3;
+    var col = self.state === 2 ? "255,179,0" : self.state === 3 ? "234,246,255" : "0,229,255";
+    var pulse = self.state === 3 ? 0.12 * Math.abs(Math.sin(ts / 110)) : self.state === 2 ? 0.06 : 0.02 * Math.sin(ts / 600);
+    c.clearRect(0, 0, W, H);
+    var gr = c.createLinearGradient(cx, H, cx, cy);
+    gr.addColorStop(0, "rgba(" + col + ",0.30)"); gr.addColorStop(1, "rgba(" + col + ",0)");
+    c.fillStyle = gr; c.beginPath(); c.moveTo(cx - R * 0.12, H * 0.98); c.lineTo(cx - R * 0.9, cy); c.lineTo(cx + R * 0.9, cy); c.lineTo(cx + R * 0.12, H * 0.98); c.fill();
+    var rg = c.createRadialGradient(cx, cy, 0, cx, cy, R * 1.3);
+    rg.addColorStop(0, "rgba(" + col + ",0.20)"); rg.addColorStop(1, "rgba(" + col + ",0)");
+    c.fillStyle = rg; c.fillRect(0, 0, W, H);
+    var RR = R * (1 + pulse), cs = Math.cos(yaw), sn = Math.sin(yaw);
+    for (var k = 0; k < N; k++) {
+      var p = pts[k], x = p[0] * cs - p[2] * sn, z = p[0] * sn + p[2] * cs, a = 0.25 + 0.75 * (z + 1) / 2;
+      c.fillStyle = "rgba(" + col + "," + a.toFixed(2) + ")";
+      var s = 1.2 + 1.6 * (z + 1) / 2;
+      c.fillRect(cx + x * RR - s / 2, cy + p[1] * RR - s / 2, s, s);
+    }
+    c.strokeStyle = "rgba(" + col + ",0.7)"; c.lineWidth = 2;
+    for (var o = 0; o < 3; o++) {
+      c.save(); c.translate(cx, cy); c.rotate(yaw * (o + 1) * 0.7 + o); c.scale(1, 0.28 + o * 0.12);
+      c.beginPath(); c.arc(0, 0, RR * (1.15 + o * 0.12), 0, Math.PI * 2); c.restore(); c.stroke();
+    }
+    c.fillStyle = "rgba(" + col + ",0.05)";
+    for (var l = (ts / 40) % 6; l < H; l += 6) c.fillRect(0, l, W, 1);
+  }
+  function frame(ts) {
+    ts = ts || Date.now();
+    var dt = Math.min(0.1, (ts - (last || ts)) / 1000); last = ts;
+    yaw += dt * (self.state === 2 ? 2.2 : 0.45);
+    draw(ts);
+    var shown = canvas.offsetParent !== null || canvas.getClientRects().length > 0;
+    if (shown && (!still || self.state !== 0)) raf(frame); else self.running = false;
+  }
+  this.kick = function () { if (!self.running) { self.running = true; last = 0; raf(frame); } };
+  this.set = function (s) { self.state = s; self.kick(); };
+  draw(Date.now());
+}
+var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame || function (f) { return setTimeout(function () { f(Date.now()); }, 40); };
+var holo = new Holo($("holo"), false), mini = new Holo($("miniHolo"), true);
+
+/* ---------------- Jarvis: answers ---------------- */
+function calc(expr) {
+  var s = expr.toLowerCase().replace(/what is|what's|calculate|how much is|equals|=|\?/g, " ")
+    .replace(/(\d),(\d{3})/g, "$1$2").replace(/×|x(?=\s*\d)|times|multiplied by|into/g, "*").replace(/÷|divided by/g, "/")
+    .replace(/plus/g, "+").replace(/minus/g, "-").replace(/(\d+(?:\.\d+)?)\s*% of\s*(\d+(?:\.\d+)?)/g, "($1/100*$2)")
+    .replace(/square root of\s*(\d+(?:\.\d+)?)/g, "sqrt($1)").replace(/\s+/g, "");
+  if (!/^[0-9+\-*/().^sqrt]+$/.test(s) || !/\d[+\-*/^]|sqrt/.test(s)) return null;
+  var i = 0;
+  function num() { var m = /^\d+(\.\d+)?/.exec(s.substring(i)); if (!m) throw 1; i += m[0].length; return parseFloat(m[0]); }
+  function atom() {
+    if (s.substr(i, 4) === "sqrt") { i += 4; return Math.sqrt(atom()); }
+    if (s.charAt(i) === "-") { i++; return -atom(); }
+    if (s.charAt(i) === "(") { i++; var v = add(); if (s.charAt(i) !== ")") throw 1; i++; return v; }
+    return num();
+  }
+  function pow() { var v = atom(); while (s.charAt(i) === "^") { i++; v = Math.pow(v, atom()); } return v; }
+  function mul() { var v = pow(); while (s.charAt(i) === "*" || s.charAt(i) === "/") { var o = s.charAt(i++), r = pow(); v = o === "*" ? v * r : v / r; } return v; }
+  function add() { var v = mul(); while (s.charAt(i) === "+" || s.charAt(i) === "-") { var o = s.charAt(i++), r = mul(); v = o === "+" ? v + r : v - r; } return v; }
+  try { var v = add(); if (i !== s.length || !isFinite(v)) return null; return "That's " + fmt(v) + "."; } catch (e) { return null; }
+}
+function fmt(v) { var r = Math.round(v * 10000) / 10000, p = String(r).split("."); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ","); return p.join("."); }
+var UNITS = {km:[1000,"m","kilometres"],kilometre:[1000,"m","kilometres"],kilometres:[1000,"m","kilometres"],mile:[1609.344,"m","miles"],miles:[1609.344,"m","miles"],
+ m:[1,"m","metres"],metre:[1,"m","metres"],metres:[1,"m","metres"],cm:[0.01,"m","centimetres"],ft:[0.3048,"m","feet"],feet:[0.3048,"m","feet"],foot:[0.3048,"m","feet"],inch:[0.0254,"m","inches"],inches:[0.0254,"m","inches"],
+ kg:[1,"kg","kilograms"],kilo:[1,"kg","kilograms"],kilos:[1,"kg","kilograms"],g:[0.001,"kg","grams"],gram:[0.001,"kg","grams"],grams:[0.001,"kg","grams"],lb:[0.45359237,"kg","pounds"],lbs:[0.45359237,"kg","pounds"],pound:[0.45359237,"kg","pounds"],pounds:[0.45359237,"kg","pounds"],
+ l:[1,"l","litres"],litre:[1,"l","litres"],litres:[1,"l","litres"],gallon:[3.785411784,"l","gallons"],gallons:[3.785411784,"l","gallons"]};
+function units(q) {
+  var m = /(-?\d+(?:\.\d+)?)\s*(?:degrees?\s*)?([a-z]+)\s+(?:to|in|into)\s+(?:degrees?\s*)?([a-z]+)/.exec(q);
+  if (!m) return null;
+  var v = parseFloat(m[1]), a = m[2], b = m[3];
+  var C = /^(c|celsius|centigrade)$/, F = /^(f|fahrenheit)$/;
+  if (C.test(a) && F.test(b)) return v + " degrees Celsius is " + fmt(v * 9 / 5 + 32) + " degrees Fahrenheit.";
+  if (F.test(a) && C.test(b)) return v + " degrees Fahrenheit is " + fmt((v - 32) * 5 / 9) + " degrees Celsius.";
+  var ua = UNITS[a], ub = UNITS[b];
+  if (!ua || !ub || ua[1] !== ub[1]) return null;
+  return v + " " + ua[2] + " is " + fmt(v * ua[0] / ub[0]) + " " + ub[2] + ".";
+}
+function timeIn(q) {
+  var m = /time (?:in|at) ([a-z .]+?)\??$/.exec(q) || /([a-z .]+?) (?:mein|me) time/.exec(q);
+  if (!m) return null;
+  var z = ZONES[m[1].trim()];
+  if (!z) return null;
+  var city = m[1].trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  return "In " + city + " it's " + zoneNow(z) + ".";
+}
+var CUR = {"dollar":"USD","dollars":"USD","usd":"USD","rupee":"INR","rupees":"INR","inr":"INR","euro":"EUR","euros":"EUR","eur":"EUR","pound":"GBP","pounds":"GBP","gbp":"GBP","yen":"JPY","jpy":"JPY","dirham":"AED","dirhams":"AED","aed":"AED"};
+function currency(q, done) {
+  var m = /(\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in)\s+([a-z]+)/.exec(q);
+  if (!m || !CUR[m[2]] || !CUR[m[3]] || CUR[m[2]] === CUR[m[3]]) return false;
+  var a = CUR[m[2]], b = CUR[m[3]], v = parseFloat(m[1]);
+  var peg = {AED: 3.6725};
+  var from = peg[a] ? "USD" : a, to = peg[b] ? "USD" : b;
+  getJSON("https://api.frankfurter.app/latest?from=" + from + "&to=" + to, function (o) {
+    var rate = from === to ? 1 : o.rates[to];
+    if (peg[a]) rate = rate / peg[a]; if (peg[b]) rate = rate * peg[b];
+    done(v + " " + a + " is about " + fmt(v * rate) + " " + b + " (today's reference rate).", "European Central Bank via Frankfurter");
+  }, function () { done("I couldn't get today's exchange rate.", null); });
+  return true;
+}
+function wiki(q, done) {
+  var hindi = /[ऀ-ॿ]/.test(q), lang = hindi ? "hi" : "en";
+  var topic = q.replace(/^(who|what|where|when|why|how)\s+(is|was|are|were|did|does|do)\s+(the\s+)?/i, "").replace(/\?+$/, "");
+  getJSON("https://" + lang + ".wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&origin=*&srsearch=" + encodeURIComponent(topic), function (o) {
+    var hit = o.query && o.query.search && o.query.search[0];
+    if (!hit) { done(null); return; }
+    getJSON("https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(hit.title.replace(/ /g, "_")), function (s) {
+      done(s.extract ? {text: s.extract, title: s.title} : null);
+    }, function () { done(null); });
+  }, function () { done(null); });
+}
+function ai(q, context, done) {
+  var sys = "You are Jarvis, a calm, polite TV assistant. Reply in the user's language in one to three short sentences, no markdown." +
+    (context ? " Use this reference and mention the source briefly: " + context.substring(0, 1200) : "");
+  getText("https://text.pollinations.ai/" + encodeURIComponent(q) + "?model=openai&referrer=aether-one&system=" + encodeURIComponent(sys), function (t) {
+    done(t && t.length < 4000 ? t.replace(/[*#_`]/g, "") : null);
+  }, function () { done(null); });
+}
+function isQuestion(q) { return /^(who|what|where|when|why|how|which|tell me|explain|kya|kaun|kab|kahan|kyun|kaise)\b/.test(q) || /\?$/.test(q) || q.split(" ").length > 3; }
+
+var history = [];
+function addMsg(q, a, src) {
+  history.push([q, a, src]); if (history.length > 8) history.shift();
+  var h = "";
+  for (var i = 0; i < history.length; i++) h += '<div class="q">&ldquo;' + esc(history[i][0]) + '&rdquo;</div><div>' + esc(history[i][1]) + "</div>" + (history[i][2] ? '<div class="src">Source: ' + esc(history[i][2]) + "</div>" : "");
+  var c = $("convo"); c.innerHTML = h; c.scrollTop = 1e6;
+  $("mLast").innerHTML = esc(a.length > 120 ? a.substring(0, 118) + "…" : a);
+}
+function speak(t) {
+  if (store.get("voice", "on") !== "on" || !window.speechSynthesis) { setState(0); return; }
+  try {
+    var u = new SpeechSynthesisUtterance(t);
+    u.onend = u.onerror = function () { setState(0); };
+    setState(3); window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+    setTimeout(function () { if (holo.state === 3) setState(0); }, 4000 + t.length * 80);
+  } catch (e) { setState(0); }
+}
+function setState(s) { holo.set(s); mini.set(s); $("jState").innerHTML = "JARVIS &middot; " + ["STANDBY", "LISTENING", "THINKING", "SPEAKING"][s]; }
+function askJarvis(raw) {
+  var q = raw.trim(); if (!q) return;
+  var t = q.toLowerCase();
+  function answer(text, src) { addMsg(q, text, src); speak(text); }   /* each answer stays with its own question */
+  setState(2);
+  var r = calc(t) || units(t) || timeIn(t);
+  if (r) { answer(r, null); return; }
+  if (/weather|mausam|temperature|forecast/.test(t)) {
+    answer(/tomorrow|kal/.test(t) && weatherTomorrow ? weatherTomorrow : weatherText || "Set your city in Settings and I'll show the weather.", "Open-Meteo"); return;
+  }
+  if (/^(what('s| is) the )?time( now)?\??$|kitne baje/.test(t)) { var d = new Date(); answer("It's " + two(d.getHours()) + ":" + two(d.getMinutes()) + ".", null); return; }
+  if (currency(t, answer)) return;
+  if (isQuestion(t)) {
+    wiki(q, function (w) {
+      ai(q, w ? w.text : "", function (a) {
+        if (a) answer(a, w ? "Wikipedia — " + w.title : "free AI");
+        else if (w) answer("According to Wikipedia: " + w.text.split(". ").slice(0, 2).join(". ") + ".", "Wikipedia — " + w.title);
+        else answer("I couldn't find an answer right now. Please try again in a minute.", null);
+      });
+    });
+  } else {
+    ai(q, "", function (a) { answer(a || "I'm a little busy — please try again in a minute.", a ? "free AI" : null); });
+  }
+}
+
+/* ---------------- pages, links, chips ---------------- */
+var LINKS = [["YouTube", "https://www.youtube.com/tv", "Videos for TV"], ["Google", "https://www.google.com", "Search"], ["Wikipedia", "https://www.wikipedia.org", "Encyclopedia"],
+ ["News", "https://news.google.com", "Top stories"], ["Cricket", "https://www.google.com/search?q=live+cricket+score", "Live scores"], ["Maps", "https://maps.google.com", "Places"],
+ ["Weather", "https://open-meteo.com", "Forecasts"], ["Translate", "https://translate.google.com", "Any language"], ["Gmail", "https://mail.google.com", "Your mail"], ["Aether One", "https://github.com/famybhatt2610/AetherOne", "For Android TV"]];
+function linkCard(l) { return '<div class="card f link" tabindex="0" data-url="' + l[1] + '">' + l[0] + "<small>" + l[2] + "</small></div>"; }
+var q6 = "", a5 = "", b5 = "";
+for (var i = 0; i < LINKS.length; i++) { if (i < 6) q6 += linkCard(LINKS[i]); if (i < 5) a5 += linkCard(LINKS[i]); else b5 += linkCard(LINKS[i]); }
+$("quick").innerHTML = q6; $("links1").innerHTML = a5; $("links2").innerHTML = b5;
+var CHIPS = ["25 times 48", "100 dollars to rupees", "Time in London", "10 km to miles", "Weather tomorrow", "Who was APJ Abdul Kalam?"];
+var ch = ""; for (var j = 0; j < CHIPS.length; j++) ch += '<div class="chip f" tabindex="0" data-ask="' + esc(CHIPS[j]) + '">' + esc(CHIPS[j]) + "</div>";
+$("chips").innerHTML = ch;
+
+var page = "home";
+function show(p) {
+  page = p;
+  var tabs = document.querySelectorAll(".tab");
+  for (var i = 0; i < tabs.length; i++) tabs[i].className = "tab f" + (tabs[i].getAttribute("data-page") === p ? " sel" : "");
+  var pages = document.querySelectorAll(".page");
+  for (var k = 0; k < pages.length; k++) pages[k].className = "page" + (pages[k].id === "p-" + p ? " on" : "");
+  if (p === "jarvis") holo.kick();
+  if (p === "home") mini.kick();
+}
+function activate(el) {
+  if (!el) return;
+  if (el.getAttribute("data-page")) { show(el.getAttribute("data-page")); return; }
+  if (el.getAttribute("data-url")) { window.location.href = el.getAttribute("data-url"); return; }
+  if (el.getAttribute("data-ask")) { show("jarvis"); askJarvis(el.getAttribute("data-ask")); return; }
+  var act = el.getAttribute("data-act");
+  if (act) { show(act); focus(act === "jarvis" ? $("ask") : $("city")); return; }
+  if (el.id === "askBtn") { askJarvis($("ask").value); $("ask").value = ""; return; }
+  if (el.id === "saveCity") { store.set("city", $("city").value.trim()); loadWeather(); show("home"); return; }
+  if (el.id === "autoCity") { store.set("city", ""); $("city").value = ""; loadWeather(); show("home"); return; }
+  if (el.id === "voiceBtn") { var on = store.get("voice", "on") === "on" ? "off" : "on"; store.set("voice", on); el.innerHTML = on === "on" ? "On" : "Off"; return; }
+  if (el.tagName === "INPUT") el.focus();
+}
+
+/* ---------------- remote control: spatial navigation ---------------- */
+var cur = null;
+function visible(el) { return el.offsetParent !== null || el.getClientRects().length > 0; }
+function focus(el) {
+  if (!el) return;
+  if (cur) cur.className = cur.className.replace(/\s?foc\b/g, "");
+  cur = el; cur.className += " foc";
+  try { el.focus(); } catch (e) {}
+}
+function center(r) { return [r.left + r.width / 2, r.top + r.height / 2]; }
+function move(dir) {
+  var all = document.querySelectorAll(".f"), best = null, bestD = 1e9;
+  if (!cur || !visible(cur)) { focus(document.querySelector(".tab.sel")); return; }
+  var r0 = cur.getBoundingClientRect(), c0 = center(r0);
+  for (var i = 0; i < all.length; i++) {
+    var el = all[i]; if (el === cur || !visible(el)) continue;
+    var r = el.getBoundingClientRect(), c = center(r), dx = c[0] - c0[0], dy = c[1] - c0[1];
+    var ok = dir === "L" ? r.right <= r0.left + 4 : dir === "R" ? r.left >= r0.right - 4 : dir === "U" ? r.bottom <= r0.top + 4 : r.top >= r0.bottom - 4;
+    if (!ok) continue;
+    var main = dir === "L" || dir === "R" ? Math.abs(dx) : Math.abs(dy), cross = dir === "L" || dir === "R" ? Math.abs(dy) : Math.abs(dx);
+    var d = main + cross * 2.5;
+    if (d < bestD) { bestD = d; best = el; }
+  }
+  if (best) {
+    focus(best);
+    if (best.className.indexOf("tab") >= 0 && best.getAttribute("data-page") !== page) show(best.getAttribute("data-page"));
+  }
+}
+document.addEventListener("keydown", function (e) {
+  var k = e.keyCode, inInput = document.activeElement && document.activeElement.tagName === "INPUT";
+  if (k === 37 || k === 38 || k === 39 || k === 40) {
+    if (inInput && (k === 37 || k === 39)) return;
+    e.preventDefault(); move(k === 37 ? "L" : k === 38 ? "U" : k === 39 ? "R" : "D"); return;
+  }
+  if (k === 13) {
+    if (inInput && document.activeElement.id === "ask") { e.preventDefault(); askJarvis($("ask").value); $("ask").value = ""; return; }
+    if (inInput && document.activeElement.id === "city") { e.preventDefault(); activate($("saveCity")); return; }
+    e.preventDefault(); activate(cur); return;
+  }
+  if (k === 461 || k === 10009 || k === 27 || (k === 8 && !inInput)) {
+    if (page !== "home") { e.preventDefault(); show("home"); focus(document.querySelector(".tab.sel")); }
+  }
+});
+document.addEventListener("click", function (e) {
+  var el = e.target;
+  while (el && el !== document && !/(^|\s)f(\s|$)/.test(String(el.className || ""))) el = el.parentNode;
+  if (el && el !== document) { focus(el); activate(el); }
+});
+
+/* ---------------- start ---------------- */
+$("city").value = store.get("city", "");
+$("voiceBtn").innerHTML = store.get("voice", "on") === "on" ? "On" : "Off";
+tick(); setInterval(tick, 15000);
+loadWeather(); setInterval(loadWeather, 30 * 60000);
+focus(document.querySelector(".tab.sel"));
+mini.kick();
+if (/#jarvis/.test(location.hash)) show("jarvis");
+var askParam = /[?&]ask=([^&#]*)/.exec(location.search);
+if (askParam) { show("jarvis"); askJarvis(decodeURIComponent(askParam[1].replace(/\+/g, " "))); }
+window.aether = {ask: askJarvis, show: show, calc: calc, units: units, timeIn: timeIn, move: move};
+})();
+</script>
+</body>
+</html>

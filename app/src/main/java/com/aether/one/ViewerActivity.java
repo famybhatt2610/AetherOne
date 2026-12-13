@@ -24,6 +24,8 @@ import java.util.List;
  */
 public class ViewerActivity extends Activity {
 
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(Fit.wrap(base)); }
+
     private ImageView image;
     private TextView caption;
     private final List<File> pics = new ArrayList<>();

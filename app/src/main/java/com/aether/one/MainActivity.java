@@ -181,6 +181,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
 
     // ================================================================== lifecycle
 
+    @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Fit.wrap(base)); }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -188,7 +190,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         if (forwardToHomeTask()) return;
         MainActivity prev = live == null ? null : live.get();
         live = new java.lang.ref.WeakReference<>(this);
-        if (prev != null && prev != this && !prev.isFinishing() && !prev.isDestroyed()) prev.finish();
+        if (prev != null && prev != this && !prev.isFinishing() && !prev.isDestroyed()) {
+            prev.finish();
+            handler.postDelayed(collect, 3000);   // let the closed copy's memory go right away
+        }
         final long createdAt = SystemClock.uptimeMillis();
         den = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("aether", MODE_PRIVATE);
@@ -196,7 +201,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         ui = new Ui(this, prefs.getInt("accent", 0), prefs.getBoolean("anim", true));
         loadSets();
 
-        int kb = (int) Math.min(3072, Runtime.getRuntime().maxMemory() / 1024 / 16);
+        int kb = (int) Math.min(2048, Runtime.getRuntime().maxMemory() / 1024 / 16);
         icons = new LruCache<String, Icon>(kb) {
             @Override protected int sizeOf(String k, Icon v) { return Math.max(1, v.bmp.getByteCount() / 1024); }
         };
@@ -299,6 +304,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             released = false;
             for (Page p : pages) if (p instanceof AppsPage && p.view != null) ((AppsPage) p).reloadImages();
             if (current >= 0 && pages[current].view != null) rebindImages(pages[current].view);
+            handler.removeCallbacks(collect);
+            handler.postDelayed(collect, 4000);
         }
         handler.removeCallbacks(tick);
         tick.run();
@@ -1023,7 +1030,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                 Debug.MemoryInfo dm = new Debug.MemoryInfo();
                 Debug.getMemoryInfo(dm);
                 appRamMb = Math.round(dm.getTotalPss() / 1024f);
-                handler.post(() -> tickPages(Page.TICK_STATS));
+                handler.post(() -> {
+                    tickPages(Page.TICK_STATS);
+                    if (appRamMb >= SOFT_LIMIT_MB && resumed) trimSoft();
+                });
             });
             updateStatus();
             handler.postDelayed(this, 10_000);
@@ -1202,7 +1212,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         io.execute(() -> {
             final List<App> fresh = queryApps();
             final String sig = signature(fresh);
-            handler.post(() -> { if (force || !sig.equals(signature(apps))) setApps(fresh); });
+            handler.post(() -> {
+                if (force || !sig.equals(signature(apps))) setApps(fresh);
+                firstRunSetup();
+            });
             writeCache(fresh);
         });
     }
@@ -1291,6 +1304,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
 
     void getApp(StorePage.Item it) {
         openAny(StorePage.playIntent(it),
+                new Intent(Intent.ACTION_VIEW, Uri.parse("amzn://apps/android?p=" + it.pkgs[0])),
                 new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(it.name) + "&c=apps")),
                 new Intent(this, BrowserActivity.class).putExtra("url", "https://play.google.com/store/search?q=" + Uri.encode(it.name) + "&c=apps"));
     }
@@ -1298,8 +1312,12 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     void openPlayStore(String pkg) {
         Intent launch = getPackageManager().getLeanbackLaunchIntentForPackage("com.android.vending");
         if (launch == null) launch = getPackageManager().getLaunchIntentForPackage("com.android.vending");
-        if (pkg != null) openAny(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
-        else if (launch == null || !openIntent(launch)) toast("Google Play isn't installed on this TV");
+        if (pkg != null) openAny(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)),
+                new Intent(Intent.ACTION_VIEW, Uri.parse("amzn://apps/android?p=" + pkg)));
+        else if (launch == null || !openIntent(launch)) {
+            Intent amazon = getPackageManager().getLaunchIntentForPackage("com.amazon.venezia");   // Fire TV Appstore
+            if (amazon == null || !openIntent(amazon)) toast("No app store is installed on this TV");
+        }
     }
 
     void searchPlayStore() {
@@ -1358,20 +1376,22 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         String name = null;
         try { name = Settings.Global.getString(getContentResolver(), "device_name"); } catch (Exception ignored) { }
         if (name == null || name.isEmpty()) name = Build.MODEL;
-        final String tv = name;
-        StorePage.Item air = StorePage.find("AirScreen");
+        final StorePage.Item air = StorePage.find("AirScreen");
         final boolean hasAir = air != null && installedPkg(air) != null;
-        String msg = "This TV's name: " + tv + "\n\n"
-                + "ANDROID PHONE — mirror the whole screen:\n"
-                + "Open Quick Settings → Screen cast / Smart View / Cast → choose “" + tv + "”.\n\n"
-                + "YOUTUBE, NETFLIX, PRIME, HOTSTAR — send a video:\n"
-                + "Tap the Cast icon ⦾ inside the app on your phone → choose “" + tv + "”.\n\n"
-                + "IPHONE / IPAD (AirPlay) or Windows (Miracast):\n"
-                + (hasAir ? "Open AirScreen on this TV, then use Screen Mirroring on your iPhone." : "Install the free AirScreen app, then use Screen Mirroring on your iPhone.") + "\n\n"
-                + "Phone and TV must be on the same Wi-Fi.";
-        AlertDialog.Builder b = dialog().setTitle("CAST & MIRROR").setMessage(msg).setNegativeButton("Close", null)
-                .setNeutralButton("Cast settings", (d, w) -> openAny(new Intent("android.settings.CAST_SETTINGS"), new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
-        if (air != null) b.setPositiveButton(hasAir ? "Open AirScreen" : "Get AirScreen", (d, w) -> {
+        String msg = "This TV's name: " + name + "   \u00B7   Phone and TV on the same Wi-Fi.\n\n"
+                + "ANY PHONE \u2014 photos and videos (iPhone too, no app):\n"
+                + "Press SHOW FROM PHONE, scan the code, pick photos or videos. They open on the TV.\n\n"
+                + "YOUTUBE, NETFLIX, PRIME, JIOHOTSTAR, SPOTIFY \u2014 iPhone and Android:\n"
+                + "Tap the Cast icon inside the app on your phone and choose \u201C" + name + "\u201D. No extra app.\n\n"
+                + "ANDROID PHONE \u2014 mirror the whole screen:\n"
+                + "Quick Settings \u2192 Screen cast / Smart View \u2192 \u201C" + name + "\u201D.\n\n"
+                + "IPHONE \u2014 mirror the whole screen (AirPlay):\n"
+                + "Apple keeps AirPlay for its own devices, so Android TVs need a free AirPlay receiver. "
+                + (hasAir ? "Press OPEN AIRPLAY, then Screen Mirroring on the iPhone." : "Press GET AIRPLAY once; after that it's one click.");
+        AlertDialog.Builder b = dialog().setTitle("CAST & MIRROR").setMessage(msg)
+                .setPositiveButton("Show from phone", (d, w) -> showFromPhone())
+                .setNegativeButton("Close", null);
+        if (air != null) b.setNeutralButton(hasAir ? "Open AirPlay" : "Get AirPlay", (d, w) -> {
             App a = installedPkg(air);
             if (a != null) launchApp(a, null); else getApp(air);
         });
@@ -1401,19 +1421,25 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     void factoryResetTv() {
-        confirm("Factory reset the TV?",
-                "This erases EVERYTHING on the TV — apps, accounts, settings — and brings back the original Android TV software, exactly as it came from the shop. Aether One will be removed too.\n\nThe TV's own reset screen opens next and asks again before anything is erased.",
-                "Continue", () -> {
-                    // Android TV 11+ and Google TV: the TV's own "Factory reset" screen (it asks again).
-                    if (openIntent(new Intent("android.settings.FACTORY_RESET_TV_OEM_LINK"))) return;
-                    // Android TV 8-9: "Storage & reset".
-                    if (openIntent(new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.device.StorageResetActivity"))) {
-                        toast("Choose “Factory data reset”");
-                        return;
-                    }
-                    if (openAny(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), new Intent(Settings.ACTION_SETTINGS)))
-                        toast("Choose “Factory reset” (Device Preferences / System → About)");
-                });
+        dialog().setTitle("Factory reset the TV?")
+                .setMessage("This erases EVERYTHING on the TV \u2014 apps, accounts, settings \u2014 and brings back the original Android TV software, exactly as it came from the shop. Aether One is removed too.\n\n"
+                        + "Tip: back up first. After the reset, install Aether One again and choose Restore: your whole setup comes back in one step.\n\n"
+                        + "The TV's own reset screen opens next and asks again before anything is erased.")
+                .setPositiveButton("Continue", (x, w) -> openFactoryReset())
+                .setNeutralButton("Back up first", (x, w) -> backupSettings())
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void openFactoryReset() {
+        // Android TV 11+ and Google TV: the TV's own "Factory reset" screen (it asks again).
+        if (openIntent(new Intent("android.settings.FACTORY_RESET_TV_OEM_LINK"))) return;
+        // Android TV 8-9: "Storage & reset".
+        if (openIntent(new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.device.StorageResetActivity"))) {
+            toast("Choose \u201CFactory data reset\u201D");
+            return;
+        }
+        if (openAny(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), new Intent(Settings.ACTION_SETTINGS)))
+            toast("Choose \u201CFactory reset\u201D (Device Preferences / System \u2192 About)");
     }
 
     // ================================================================== resets
@@ -1576,6 +1602,350 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             weather.invalidate();
             refreshWeather();
         }).setNegativeButton("Cancel", null).show();
+    }
+
+    // ================================================================== ready on first launch
+
+    /**
+     * First start: put the apps you already use (and are already signed in to) on
+     * the home screen and find your city for the weather. Other apps and their
+     * sign-ins are never touched; Aether One only opens them.
+     */
+    private void firstRunSetup() {
+        if (!prefs.getBoolean("auto_pinned", false) && !apps.isEmpty()) {
+            prefs.edit().putBoolean("auto_pinned", true).apply();
+            if (pins.isEmpty()) {
+                String[] order = {"YouTube", "Netflix", "Prime Video", "JioHotstar", "Disney+", "ZEE5", "SonyLIV", "JioTV",
+                        "Spotify", "YouTube Music", "Plex", "Sun NXT", "MX Player", "Kodi", "VLC", "YouTube Kids"};
+                int n = 0;
+                for (String name : order) {
+                    StorePage.Item it = StorePage.find(name);
+                    App a = it == null ? null : installedPkg(it);
+                    if (a == null || hidden.contains(a.key()) || pins.contains(a.key())) continue;
+                    pins.add(a.key());
+                    if (++n >= 8) break;
+                }
+                if (n > 0) { saveSets(); appsChanged(); }
+            }
+        }
+        if (prefs.getString("city", "").isEmpty() && !cityLookupStarted) {
+            cityLookupStarted = true;
+            io.execute(() -> {
+                final String city = Weather.guessCity();
+                if (city == null || city.isEmpty()) return;
+                handler.post(() -> {
+                    if (!prefs.getString("city", "").isEmpty()) return;
+                    prefs.edit().putString("city", city).putBoolean("city_auto", true).apply();
+                    weather.invalidate();
+                    refreshWeather();
+                });
+            });
+        }
+    }
+
+    private boolean cityLookupStarted;
+
+    // ================================================================== memory: stay within 40 MB
+
+    /** Above this, pages you aren't looking at and spare pictures are let go. */
+    private static final int SOFT_LIMIT_MB = 34;
+    private long lastSoftTrim;
+    private final Runnable collect = () -> { System.gc(); System.runFinalization(); };
+
+    private void trimSoft() {
+        long now = SystemClock.uptimeMillis();
+        if (pages == null || now - lastSoftTrim < 15_000) return;
+        lastSoftTrim = now;
+        for (int i = 0; i < pages.length; i++) {
+            if (i == current || pages[i].view == null) continue;
+            pages[i].release();
+            pages[i] = newPage(i);
+        }
+        icons.trimToSize(Math.max(256, icons.maxSize() / 2));
+        handler.removeCallbacks(collect);
+        handler.postDelayed(collect, 300);
+    }
+
+    // ================================================================== show from any phone (iPhone too)
+
+    private TransferServer showServer;
+
+    /** Photos and videos from any phone browser open straight on the TV: no app, no account. */
+    void showFromPhone() {
+        if (!hasStorage()) { requestStorage(this::showFromPhone); return; }
+        final File target = new File(Environment.getExternalStorageDirectory(), "Download/From phone");
+        target.mkdirs();
+        if (showServer != null) showServer.stop();
+        showServer = new TransferServer(FileOps.volumes(), target, f -> handler.post(() -> showOnTv(f)));
+        String url = showServer.start();
+        if (url == null) { showServer = null; toast("Connect the TV to Wi-Fi or Ethernet first"); return; }
+        LinearLayout l = ui.row();
+        l.setPadding(dp(24), dp(12), dp(24), dp(4));
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(qrBitmap(url, dp(200)));
+        l.addView(iv, ui.lp(200, 200));
+        TextView t = ui.text("Works with iPhone, iPad and Android — no app needed.\n\n"
+                + "1.  Connect the phone to the same Wi-Fi as the TV.\n"
+                + "2.  Scan this code with the phone camera.\n"
+                + "3.  Tap Choose files and pick photos or videos.\n"
+                + "     They open on the TV straight away.\n\n" + url, 14, Ui.TEXT);
+        t.setLineSpacing(0, 1.15f);
+        l.addView(t, ui.lpm(0, -2, 24, 0, 0, 0));
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).weight = 1;
+        AlertDialog d = dialog().setTitle("SHOW FROM YOUR PHONE").setView(l).setNegativeButton("Stop", null).create();
+        d.setOnDismissListener(x -> { if (showServer != null) { showServer.stop(); showServer = null; } });
+        d.show();
+    }
+
+    private void showOnTv(File f) {
+        String k = FileOps.kind(f);
+        Intent i = null;
+        if (k.equals("image")) i = new Intent(this, ViewerActivity.class).putExtra("path", f.getAbsolutePath()).putExtra("mode", "image");
+        else if (k.equals("video") || k.equals("audio")) i = new Intent(this, PlayerActivity.class).putExtra("path", f.getAbsolutePath());
+        if (i != null && openIntent(i)) return;
+        toast("Received " + f.getName());
+    }
+
+    // ================================================================== backup & restore
+
+    private static final String BACKUP = "Aether-backup.json";
+    private static final Set<String> NOT_BACKED_UP = new HashSet<>(java.util.Arrays.asList(
+            "ai_key", "img_key", "ha_token", "pin", "boot_id", "update_check", "ob_step"));
+
+    /** Saves the whole Aether setup to a file that survives a factory reset when it's on a USB drive or phone. */
+    void backupSettings() {
+        if (!hasStorage()) { requestStorage(this::backupSettings); return; }
+        try {
+            org.json.JSONObject root = new org.json.JSONObject();
+            root.put("aether_backup", 1);
+            org.json.JSONObject p = new org.json.JSONObject();
+            for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+                if (NOT_BACKED_UP.contains(e.getKey()) || e.getValue() == null) continue;
+                Object v = e.getValue();
+                org.json.JSONObject one = new org.json.JSONObject();
+                one.put("t", v instanceof Boolean ? "b" : v instanceof Integer ? "i" : v instanceof Long ? "l" : v instanceof Float ? "f" : "s");
+                one.put("v", v instanceof Float ? (double) (Float) v : v);
+                p.put(e.getKey(), one);
+            }
+            root.put("prefs", p);
+            File bm = new File(getFilesDir(), "bookmarks.txt");
+            if (bm.exists()) root.put("bookmarks", readSmall(bm));
+            byte[] data = root.toString(1).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            List<String> saved = new ArrayList<>();
+            File usb = null;
+            for (FileOps.Volume v : FileOps.volumes()) {
+                if (!v.removable) continue;
+                File f = new File(v.dir, BACKUP);
+                if (writeSmall(f, data)) { saved.add(v.name); if (usb == null) usb = f; }
+            }
+            final File local = new File(Environment.getExternalStorageDirectory(), "Download/" + BACKUP);
+            if (writeSmall(local, data)) saved.add("Download folder");
+            if (saved.isEmpty()) { toast("Couldn't save the backup"); return; }
+            String msg = "Saved to: " + TextUtils.join(", ", saved) + ".\n\n"
+                    + (usb != null ? "Keep the USB drive: after a factory reset, install Aether One again and choose Restore."
+                    : "A factory reset erases the TV's storage, so also keep a copy on your phone (or plug in a USB drive and back up again).");
+            AlertDialog.Builder b = dialog().setTitle("BACKUP SAVED").setMessage(msg).setPositiveButton("OK", null);
+            if (usb == null) b.setNeutralButton("Copy to my phone", (d, w) -> sendToPhone(local));
+            b.show();
+        } catch (Exception e) {
+            toast("Couldn't save the backup");
+        }
+    }
+
+    /** Shows a QR code that downloads one file to the phone. */
+    private void sendToPhone(File f) {
+        if (showServer != null) showServer.stop();
+        showServer = new TransferServer(FileOps.volumes(), f.getParentFile(), null);
+        String url = showServer.start();
+        if (url == null) { showServer = null; toast("Connect the TV to Wi-Fi or Ethernet first"); return; }
+        String dl = url + "/dl?path=" + Uri.encode(f.getAbsolutePath());
+        LinearLayout l = ui.row();
+        l.setPadding(dp(24), dp(12), dp(24), dp(4));
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(qrBitmap(dl, dp(200)));
+        l.addView(iv, ui.lp(200, 200));
+        TextView t = ui.text("Scan with the phone camera (same Wi-Fi) to download " + f.getName()
+                + ".\n\nAfter a reset: Files → Phone transfer → upload it, then Settings → Restore backup.", 14, Ui.TEXT);
+        l.addView(t, ui.lpm(0, -2, 24, 0, 0, 0));
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).weight = 1;
+        AlertDialog d = dialog().setTitle("COPY TO PHONE").setView(l).setNegativeButton("Done", null).create();
+        d.setOnDismissListener(x -> { if (showServer != null) { showServer.stop(); showServer = null; } });
+        d.show();
+    }
+
+    /** Backups on USB drives and in Download (also ones sent from a phone). Newest first. */
+    List<File> findBackups() {
+        List<File> out = new ArrayList<>();
+        if (!hasStorage()) return out;
+        for (FileOps.Volume v : FileOps.volumes()) addBackups(v.dir, out);
+        File dl = new File(Environment.getExternalStorageDirectory(), "Download");
+        addBackups(dl, out);
+        addBackups(new File(dl, "From phone"), out);
+        Collections.sort(out, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
+        return out;
+    }
+
+    private static void addBackups(File dir, List<File> out) {
+        File[] fs = dir == null ? null : dir.listFiles();
+        if (fs == null) return;
+        for (File f : fs) {
+            String n = f.getName();
+            if (f.isFile() && n.startsWith("Aether-backup") && n.endsWith(".json") && f.length() < 512 * 1024 && !out.contains(f)) out.add(f);
+        }
+    }
+
+    void restoreSettings() {
+        if (!hasStorage()) { requestStorage(this::restoreSettings); return; }
+        final List<File> found = findBackups();
+        if (found.isEmpty()) {
+            dialog().setTitle("RESTORE BACKUP").setMessage("No backup found.\n\nPlug in the USB drive with " + BACKUP
+                    + ", or send the file from your phone: Files → Phone transfer.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] names = new String[found.size()];
+        java.text.DateFormat df = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
+        for (int i = 0; i < names.length; i++) names[i] = found.get(i).getParent() + "  ·  " + df.format(new Date(found.get(i).lastModified()));
+        dialog().setTitle("RESTORE WHICH BACKUP?").setItems(names, (d, w) -> applyBackup(found.get(w))).setNegativeButton("Cancel", null).show();
+    }
+
+    private void applyBackup(File f) {
+        try {
+            org.json.JSONObject root = new org.json.JSONObject(readSmall(f));
+            if (root.optInt("aether_backup") != 1) throw new IllegalArgumentException();
+            org.json.JSONObject p = root.getJSONObject("prefs");
+            SharedPreferences.Editor e = prefs.edit();
+            java.util.Iterator<String> it = p.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (NOT_BACKED_UP.contains(k)) continue;
+                org.json.JSONObject one = p.getJSONObject(k);
+                switch (one.optString("t")) {
+                    case "b": e.putBoolean(k, one.getBoolean("v")); break;
+                    case "i": e.putInt(k, one.getInt("v")); break;
+                    case "l": e.putLong(k, one.getLong("v")); break;
+                    case "f": e.putFloat(k, (float) one.getDouble("v")); break;
+                    default: e.putString(k, one.getString("v"));
+                }
+            }
+            e.putBoolean("onboarded", true).remove("ob_step").commit();
+            if (root.has("bookmarks")) writeSmall(new File(getFilesDir(), "bookmarks.txt"), root.getString("bookmarks").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            toast("Your Aether setup is back");
+            recreate();
+        } catch (Exception ex) {
+            toast("That file isn't an Aether backup");
+        }
+    }
+
+    private static String readSmall(File f) throws java.io.IOException {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            char[] buf = new char[4096];
+            int n;
+            while ((n = r.read(buf)) > 0) sb.append(buf, 0, n);
+            return sb.toString();
+        }
+    }
+
+    private static boolean writeSmall(File f, byte[] data) {
+        try {
+            File dir = f.getParentFile();
+            if (dir != null) dir.mkdirs();
+            try (FileOutputStream o = new FileOutputStream(f)) { o.write(data); }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ================================================================== third-party apps from a link
+
+    void installFromLink() {
+        final EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint("https://…/app.apk");
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        dialog().setTitle("INSTALL AN APP FROM A LINK")
+                .setMessage("Type the web address of an Android app (APK). Only install apps from makers you trust.")
+                .setView(wrap(e))
+                .setPositiveButton("Download", (d, w) -> {
+                    String u = e.getText().toString().trim();
+                    if (u.isEmpty()) return;
+                    if (!u.matches("(?i)^https?://.*")) u = "https://" + u;
+                    downloadApk(u);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void downloadApk(final String link) {
+        final File dir = new File(getCacheDir(), "update");
+        dir.mkdirs();
+        final File out = new File(dir, "download.apk");
+        final boolean[] cancel = {false};
+        final AlertDialog d = dialog().setTitle("DOWNLOADING").setMessage("Connecting…")
+                .setNegativeButton("Cancel", (x, w) -> cancel[0] = true).setCancelable(false).create();
+        d.show();
+        io.execute(() -> {
+            String err = null;
+            java.net.HttpURLConnection c = null;
+            try {
+                String u = link;
+                for (int hop = 0; ; hop++) {
+                    c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    c.setRequestProperty("User-Agent", "AetherOne/4 (Android TV)");
+                    int code = c.getResponseCode();
+                    String loc = c.getHeaderField("Location");
+                    if (code >= 300 && code < 400 && loc != null && hop < 6) { u = new java.net.URL(new java.net.URL(u), loc).toString(); c.disconnect(); continue; }
+                    if (code >= 400) throw new java.io.IOException("The server answered " + code);
+                    break;
+                }
+                final long total = c.getContentLength();
+                long done = 0, lastUi = 0;
+                try (java.io.InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(out)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        if (cancel[0]) throw new java.io.IOException("Cancelled");
+                        o.write(buf, 0, n);
+                        done += n;
+                        if (done > 2048L * 1024 * 1024) throw new java.io.IOException("The file is too large");
+                        long now = SystemClock.uptimeMillis();
+                        if (now - lastUi > 400) {
+                            lastUi = now;
+                            final long dn = done;
+                            handler.post(() -> d.setMessage(FileOps.size(dn) + (total > 0 ? " of " + FileOps.size(total) : "")));
+                        }
+                    }
+                }
+                if (getPackageManager().getPackageArchiveInfo(out.getPath(), 0) == null) throw new java.io.IOException("That link isn't an Android app (APK)");
+            } catch (Exception ex) {
+                err = ex.getMessage() == null ? "The download failed" : ex.getMessage();
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final String fe = err;
+            handler.post(() -> {
+                try { d.dismiss(); } catch (Exception ignored) { }
+                if (fe == null) installApk(out);
+                else { out.delete(); toast(fe); }
+            });
+        });
+    }
+
+    // ================================================================== app icon style
+
+    boolean jarvisIcons() { return !"original".equals(prefs.getString("icons", "jarvis")); }
+
+    void toggleIconStyle() {
+        prefs.edit().putString("icons", jarvisIcons() ? "original" : "jarvis").commit();
+        icons.evictAll();
+        recreate();
     }
 
     // ================================================================== dialogs
@@ -1870,6 +2240,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                 buttons.addView(first);
                 buttons.addView(ui.button("हिन्दी Hindi", "language", false, v -> { prefs.edit().putString("lang", "hi-IN").apply(); voice.setLanguage("hi-IN"); nextStep(); }), ui.lpm(-2, -2, 12, 0, 0, 0));
                 buttons.addView(ui.button("Auto", null, false, v -> nextStep()), ui.lpm(-2, -2, 12, 0, 0, 0));
+                buttons.addView(ui.button("Restore a backup", "download", false, v -> restoreSettings()), ui.lpm(-2, -2, 12, 0, 0, 0));
                 break;
             case 1:
                 first = ui.button("Set as Home", "home", true, v -> askDefaultHome(true));
@@ -2156,6 +2527,11 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         try {
             PackageManager pm = getPackageManager();
             ActivityInfo ai = pm.getActivityInfo(a.cn(), 0);
+            float rs = Fit.imageScale(den);
+            if (jarvisIcons()) {
+                Drawable ic = ai.loadIcon(pm);
+                return new Icon(HoloIcon.render(ic, Math.round(AppsPage.TILE_W * rs), Math.round(AppsPage.TILE_H * rs), ui.accent), true);
+            }
             Drawable d = null;
             boolean banner = false;
             if (a.tv) { d = ai.loadBanner(pm); banner = d != null; }
@@ -2164,10 +2540,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             int w, h;
             Bitmap bmp;
             if (banner) {
-                w = dp(AppsPage.TILE_W); h = dp(AppsPage.TILE_H);
+                w = Math.round(AppsPage.TILE_W * rs); h = Math.round(AppsPage.TILE_H * rs);
                 bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
             } else {
-                w = h = dp(48);
+                w = h = Math.round(48 * rs);
                 bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             }
             Canvas c = new Canvas(bmp);

@@ -27,6 +27,8 @@ import java.util.Locale;
  */
 public class PlayerActivity extends Activity {
 
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(Fit.wrap(base)); }
+
     private VideoView video;
     private LinearLayout overlay;
     private TextView title, time;

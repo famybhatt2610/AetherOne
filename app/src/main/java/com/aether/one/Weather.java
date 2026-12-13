@@ -27,6 +27,23 @@ final class Weather {
 
     void invalidate() { fetched = 0; code = -1; }
 
+    /**
+     * The TV's approximate city from its internet address (first start only, so the
+     * weather works without typing). Two free services, no key. You can change it later.
+     */
+    static String guessCity() {
+        String[] urls = {"https://ipwho.is/?fields=success,city", "https://ipapi.co/json/"};
+        for (String u : urls) {
+            try {
+                JSONObject o = new JSONObject(Net.get(u));
+                if (o.has("success") && !o.optBoolean("success")) continue;
+                String c = o.optString("city", "").trim();
+                if (!c.isEmpty() && c.length() < 60) return c;
+            } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
     void refresh() {
         if (!configured()) { report = ""; shortText = ""; code = -1; return; }
         try {
