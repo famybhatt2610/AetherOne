@@ -113,17 +113,17 @@ Every push to `main` builds the APK on GitHub Actions and installs and uses it o
 ## Tested on
 Every build is installed and used automatically on **five TV system images**: Android TV 5.1, 9 and 11, and Google TV 14 and 16. The test goes through the whole launcher the way a person would: setup, widgets, the app grid and app options, Jarvis (calculator, units, currency, world time, a Wikipedia-backed AI answer, weather), the file manager (photo, text, unzip, video, rename, phone transfer up and down plus two security checks), the browser, the Store, Google sign-in, settings shortcuts, the factory-reset screen, phone setup, **backup**, **show from phone**, **install from a link**, the HOME button, and finally **five screen setups on each TV** (720p; 1080p at 160 and 240 dpi; 4K at 640 and 320 dpi). Aether Web is screenshotted in Chrome at 720p, 1080p and 4K with live weather and answers. Screenshots and logs are on the `build-output` branch.
 
-Results of the build in the latest release (4.0.15, build 1015; memory is the app's real total, PSS):
+Results of the build in the latest release (4.0.18, build 1018; memory is the app's real total, PSS):
 
 | | Android TV 5.1 | Android TV 9 | Android TV 11 | Google TV 14 | Google TV 16 |
 |---|---|---|---|---|---|
 | Crashes / freezes | none | none | none | none | none |
-| Home screen, idle | 17 MB | 27 MB | 29 MB | 37 MB | 32 MB |
-| After AI answers | 23 MB | 32 MB | 31 MB | 37 MB | 29 MB |
-| Another app in front | 12 MB | 25 MB | 27 MB | 25 MB | 20 MB |
-| Back on the home screen | 16 MB | 26 MB | 29 MB | 31 MB | 23 MB |
-| TV's own launcher (for comparison) | 49 MB | 41 MB | 43 MB | 61 MB | 73 MB |
-| HOME button | Android asks once which home to use | Aether One (with the add-on) | Aether One (with the add-on) | Aether One (with the add-on) | Aether One (with the add-on) |
-| 4K screen, home | 17 MB | 31 MB | 29 MB | 30 MB | 24 MB |
+| Home screen, idle | 17 MB | 26 MB | 34 MB | 35 MB | 28 MB |
+| After AI answers | 22 MB | 31 MB | 33 MB | 36 MB | 30 MB |
+| Another app in front | 12 MB | 26 MB | 27 MB | 25 MB | 20 MB |
+| Back on the home screen | 16 MB | 26 MB | 29 MB | 30 MB | 24 MB |
+| TV's own launcher (for comparison) | 49 MB | 41 MB | 44 MB | 60 MB | 66 MB |
+| HOME button (with the add-on) | Android asks once which home to use | Aether One | Aether One | Aether One | Aether One |
+| Play Protect pre-check | clear | clear | clear | clear | clear |
 
-No crashes or freezes on any version, and the layout is identical on every screen setup. Memory never went above 37 MB (the limit is 40 MB). It varies by a few MB from run to run.
+No crashes or freezes on any version, and the layout is identical on every screen setup. Memory never went above 36 MB (the limit is 40 MB). Aether One declares no accessibility service on any version. It varies by a few MB from run to run.
