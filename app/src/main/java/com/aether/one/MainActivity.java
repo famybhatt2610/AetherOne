@@ -2133,8 +2133,11 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     void openHomeServiceSettings() {
         if (homeServiceOn()) { toast("The HOME button already opens Aether One"); return; }
         if (homeAddonInstalled()) {
-            toast("Open \u201CAether One Home button\u201D and switch it on");
-            openAny(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            // Its setup screen also lets Android 15+ start the add-on (never-opened apps stay asleep).
+            if (!openIntent(new Intent(Intent.ACTION_MAIN).setClassName(HOME_ADDON, HOME_ADDON + ".SetupActivity"))) {
+                toast("Open \u201CAether One Home button\u201D and switch it on");
+                openAny(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            }
             return;
         }
         String msg = "Google TV always sends the HOME button to Google's own home screen. The small, optional "

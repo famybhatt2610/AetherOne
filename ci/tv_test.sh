@@ -239,6 +239,7 @@ adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
 key KEYCODE_HOME; sleep 5; log "HOME (default role only): $(top)"
 ADDON="$(dirname "$APK")/AetherHomeButton.apk"
 log "add-on: $( [ -f "$ADDON" ] && adb install -r "$ADDON" 2>&1 | tail -1 || echo missing)"
+adb shell am start -n com.aether.one.home/.SetupActivity >/dev/null 2>&1; sleep 4; shot 42a_home_addon_setup; key KEYCODE_BACK
 adb shell settings put secure enabled_accessibility_services com.aether.one.home/.HomeButtonService
 adb shell settings put secure accessibility_enabled 1
 sleep 4; adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
