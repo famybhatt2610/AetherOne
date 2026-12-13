@@ -156,12 +156,20 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     private Runnable storageCallback;
     /** Increases whenever the user cancels, so late AI answers are ignored. */
     private int requestSeq;
+    /** Last remote key, so tab focus switches pages only when the user moves along the tab row. */
+    private int lastKey;
+    private long lastKeyAt;
+    private boolean keyFromTab, forwarded;
+    /** True for the copy Android runs as the TV's Home screen (started by the HOME button). */
+    private boolean homeInstance;
 
     // ================================================================== lifecycle
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        homeInstance = getIntent() != null && getIntent().hasCategory(Intent.CATEGORY_HOME);
+        if (forwardToHomeTask()) return;
         final long createdAt = SystemClock.uptimeMillis();
         den = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("aether", MODE_PRIVATE);
@@ -214,14 +222,61 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         else if (System.currentTimeMillis() - prefs.getLong("update_check", 0) > 24 * 3_600_000L) handler.postDelayed(() -> checkUpdate(false), 8000);
     }
 
+    /**
+     * When Aether One is the TV's Home app, opening it from an app list would
+     * create a second copy of the whole home screen (Android keeps Home in its
+     * own task). Hand such launches to the existing Home copy instead.
+     */
+    private boolean forwardToHomeTask() {
+        Intent in = getIntent();
+        if (in == null || homeInstance || !isDefaultHome()) return false;
+        try {
+            Intent h = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(getPackageName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (in.getExtras() != null) h.putExtras(in.getExtras());
+            startActivity(h);
+            forwarded = true;
+            finish();
+            overridePendingTransition(0, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isDefaultHome() {
+        try {
+            ResolveInfo ri = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            return ri != null && ri.activityInfo != null && getPackageName().equals(ri.activityInfo.packageName);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** This copy was opened as an app and Aether One has just become the Home app: hand over to Home. */
+    private boolean handOverToHome() {
+        if (homeInstance || !isDefaultHome()) return false;
+        if (onboarding != null && onboarding.getVisibility() == View.VISIBLE) prefs.edit().putInt("ob_step", obStep + 1).apply();
+        try {
+            startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(getPackageName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+            overridePendingTransition(0, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        if (handOverToHome()) return;
         resumed = true;
         handler.removeCallbacks(releaseVoice);
         if (released) {
             released = false;
-            for (Page p : pages) if (p instanceof AppsPage) ((AppsPage) p).reloadImages();
-            if (current >= 0) pages[current].onAppsChanged();
+            for (Page p : pages) if (p instanceof AppsPage && p.view != null) ((AppsPage) p).reloadImages();
+            if (current >= 0 && pages[current].view != null) rebindImages(pages[current].view);
         }
         handler.removeCallbacks(tick);
         tick.run();
@@ -251,7 +306,12 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         super.onTrimMemory(level);
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             icons.evictAll();
+            for (int i = 0; i < pages.length; i++) {
+                if (i == current) continue;
+                if (pages[i].view != null) { pages[i].onHide(); pages[i].release(); }
+            }
             for (Page p : pages) if (p instanceof AppsPage) ((AppsPage) p).dropImages();
+            if (current >= 0 && pages[current].view != null) dropImages(pages[current].view);
             released = true;
             handler.postDelayed(() -> { if (!resumed) { System.gc(); System.runFinalization(); } }, 400);
         }
@@ -264,6 +324,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) homeInstance = true;
         hideAmbient();
         hideOverlay();
         int p = pageFromIntent(intent);
@@ -316,6 +377,13 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         bumpAmbient();
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            lastKey = e.getKeyCode();
+            lastKeyAt = SystemClock.uptimeMillis();
+            View f = getCurrentFocus();
+            keyFromTab = false;
+            for (TextView t : tabs) if (t != null && t == f) keyFromTab = true;
+        }
         if (ambient.getVisibility() == View.VISIBLE) {
             if (e.getAction() == KeyEvent.ACTION_UP) hideAmbient();
             return true;
@@ -338,6 +406,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     @Override protected void onDestroy() {
+        if (forwarded) { super.onDestroy(); return; }
         try { unregisterReceiver(pkgReceiver); } catch (Exception ignored) { }
         if (phone != null) phone.stop();
         for (Page p : pages) p.release();
@@ -364,25 +433,21 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         // ---- top bar: brand, tabs, status
         LinearLayout top = ui.row();
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(ui.glyph("jarvis", 26, ui.accent));
-        TextView brand = ui.light("AETHER", 18, Ui.TEXT);
-        brand.setLetterSpacing(0.35f);
-        top.addView(brand, ui.lpm(-2, -2, 10, 0, 22, 0));
+        top.addView(ui.glyph("jarvis", 24, ui.accent));
+        TextView brand = ui.light("AETHER", 16, Ui.TEXT);
+        brand.setLetterSpacing(0.3f);
+        top.addView(brand, ui.lpm(-2, -2, 8, 0, 18, 0));
         HorizontalScrollView tabScroll = new HorizontalScrollView(this);
         tabScroll.setHorizontalScrollBarEnabled(false);
-        Ui.noClip(tabScroll);
         LinearLayout tabRow = ui.row();
-        tabRow.setPadding(0, ui.dp(6), ui.dp(6), ui.dp(6));
+        tabRow.setPadding(0, ui.dp(6), ui.dp(4), ui.dp(6));
         for (int i = 0; i < pages.length; i++) {
             final int idx = i;
             final TextView t = ui.medium(pages[i].title().toUpperCase(Locale.ROOT), 12, Ui.DIM);
-            t.setLetterSpacing(0.16f);
-            t.setGravity(Gravity.CENTER_VERTICAL);
-            Glyph g = new Glyph(pages[i].glyph(), Ui.DIM);
-            g.setBounds(0, 0, ui.dp(16), ui.dp(16));
-            t.setCompoundDrawables(g, null, null, null);
-            t.setCompoundDrawablePadding(ui.dp(8));
-            t.setPadding(ui.dp(14), ui.dp(8), ui.dp(16), ui.dp(8));
+            t.setLetterSpacing(0.14f);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(ui.dp(13), ui.dp(7), ui.dp(13), ui.dp(7));
             tabBgs[i] = new GradientDrawable();
             tabBgs[i].setCornerRadius(ui.dp(30));
             t.setBackground(tabBgs[i]);
@@ -390,17 +455,24 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             t.setClickable(true);
             t.setOnFocusChangeListener((v, has) -> {
                 styleTab(idx);
-                if (has) handler.postDelayed(() -> { if (t.hasFocus()) showPage(idx, false); }, 180);
+                if (!has || idx == current) return;
+                boolean alongTabs = keyFromTab && SystemClock.uptimeMillis() - lastKeyAt < 600
+                        && (lastKey == KeyEvent.KEYCODE_DPAD_LEFT || lastKey == KeyEvent.KEYCODE_DPAD_RIGHT);
+                if (alongTabs) handler.postDelayed(() -> { if (t.hasFocus()) showPage(idx, false); }, 180);
+                // Focus arrived some other way (UP from a page, a dialog closing, touch):
+                // stay on the page you're on and highlight its tab.
+                else handler.post(() -> { if (t.hasFocus() && current >= 0 && current != idx) tabs[current].requestFocus(); });
             });
             t.setOnClickListener(v -> showPage(idx, true));
             tabs[i] = t;
-            tabRow.addView(t, ui.lpm(-2, -2, 0, 0, 6, 0));
+            tabRow.addView(t, ui.lpm(-2, -2, 0, 0, 4, 0));
         }
         tabScroll.addView(tabRow);
         top.addView(tabScroll, new LinearLayout.LayoutParams(0, -2, 1f));
-        status = ui.text("", 12, Ui.DIM);
-        status.setLetterSpacing(0.08f);
-        top.addView(status, ui.lpm(-2, -2, 12, 0, 12, 0));
+        status = ui.text("", 10, Ui.FAINT);
+        status.setLetterSpacing(0.12f);
+        status.setSingleLine(true);
+        top.addView(status, ui.lpm(-2, -2, 10, 0, 10, 0));
         clockText = ui.light("", 22, Ui.TEXT);
         top.addView(clockText);
         main.addView(top, ui.lpm(-1, -2, 0, 0, 0, 6));
@@ -434,10 +506,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         boolean sel = i == current, foc = t.hasFocus();
         tabBgs[i].setColor(foc ? Ui.alpha(ui.accent, 0x40) : sel ? Ui.alpha(ui.accent, 0x18) : 0);
         tabBgs[i].setStroke(foc || sel ? ui.dp(foc ? 2 : 1) : 0, foc ? ui.accent : Ui.alpha(ui.accent, 0x66));
-        int col = foc ? Ui.TEXT : sel ? ui.accent : Ui.DIM;
-        t.setTextColor(col);
-        Drawable d = t.getCompoundDrawables()[0];
-        if (d instanceof Glyph) ((Glyph) d).setColor(foc ? Ui.TEXT : sel ? ui.accent : Ui.DIM);
+        t.setTextColor(foc ? Ui.TEXT : sel ? ui.accent : Ui.DIM);
     }
 
     void showPage(final int i, boolean focus) {
@@ -898,10 +967,9 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     };
 
     private void updateStatus() {
-        StringBuilder sb = new StringBuilder();
-        if (weather.code >= 0) sb.append(weather.temp).append("° ").append(weather.place.toUpperCase(Locale.ROOT)).append("   ");
-        sb.append(netName());
-        status.setText(sb);
+        String n = netName();
+        status.setText(n.equals("ETHERNET") ? "LAN" : n);
+        status.setTextColor(n.equals("OFFLINE") ? Ui.RED : Ui.FAINT);
     }
 
     void refreshWeather() {
@@ -1009,6 +1077,23 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     int dp(float v) { return Math.round(v * den); }
+
+    /** Lets go of app pictures in a page while another app is on screen. */
+    private static void dropImages(View v) {
+        if (v instanceof ImageView && v.getTag() instanceof App) ((ImageView) v).setImageDrawable(null);
+        else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) dropImages(g.getChildAt(i));
+        }
+    }
+
+    private void rebindImages(View v) {
+        if (v instanceof ImageView && v.getTag() instanceof App) bindIcon((App) v.getTag(), (ImageView) v);
+        else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) rebindImages(g.getChildAt(i));
+        }
+    }
 
     // ================================================================== apps
 
@@ -1460,6 +1545,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                 .setNegativeButton("Cancel", null)
                 .create();
         e.setOnEditorActionListener((v, id, ev) -> {
+            if (ev != null && ev.getAction() != KeyEvent.ACTION_DOWN) return true;
+            if (!d.isShowing()) return true;
             String s = e.getText().toString().trim();
             d.dismiss();
             if (!s.isEmpty()) onHeard(s);
@@ -1676,6 +1763,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
 
     private void showOnboarding() {
         if (isFinishing()) return;
+        int resumeAt = Math.max(0, Math.min(3, prefs.getInt("ob_step", 0)));
         FrameLayout root = (FrameLayout) content.getRootView().findViewById(android.R.id.content);
         if (onboarding == null) {
             onboarding = new FrameLayout(this);
@@ -1683,7 +1771,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             root.addView(onboarding, new FrameLayout.LayoutParams(-1, -1));
         }
         onboarding.setVisibility(View.VISIBLE);
-        obStep = 0;
+        obStep = resumeAt;
         renderOnboarding();
     }
 
@@ -1752,7 +1840,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     private void finishOnboarding() {
-        prefs.edit().putBoolean("onboarded", true).apply();
+        prefs.edit().putBoolean("onboarded", true).remove("ob_step").apply();
         if (onboarding != null) {
             onboarding.setVisibility(View.GONE);
             onboarding.removeAllViews();

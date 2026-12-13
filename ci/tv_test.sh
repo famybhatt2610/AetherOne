@@ -13,7 +13,8 @@ pss()  {
   local v; v=$(grep -m1 -E "TOTAL PSS:|^ *TOTAL " "$OUT/$1.txt" | awk '{for(i=1;i<=NF;i++) if($i ~ /^[0-9]+$/){print $i; exit}}')
   log "memory $1 ($2): ${v:-?} KB"; echo "$1 ${v:-?}" >> "$OUT/memory_summary.txt"
 }
-uidump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1; }
+# /data/local/tmp works on every Android version (the 5.x dumper can't write to /sdcard)
+uidump() { rm -f /tmp/u.xml; adb shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; adb pull /data/local/tmp/u.xml /tmp/u.xml >/dev/null 2>&1; }
 xy_of() {   # centre of the on-screen element whose text matches (case-insensitive, exact or prefix)
   uidump
   python3 - "$1" <<'PY'
@@ -104,8 +105,8 @@ pss mem_1_home_idle $PKG
 
 # ------------------------------------------------------------------ home + widgets
 page home; key KEYCODE_DPAD_DOWN; sleep 1; shot 03_home_widget_focus
-key KEYCODE_MENU; sleep 2; shot 04_widget_menu; key KEYCODE_BACK
-tap_text "Add widget" 3; shot 05_widget_picker
+key KEYCODE_MENU; sleep 2; shot 04_widget_menu
+tap_text "Add or remove widgets" 3; shot 05_widget_picker
 tap_text "World clock" 1; tap_text "Tip of the day" 1; tap_text "Calendar" 1; tap_text "Save" 4
 shot 06_widgets_added
 key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; sleep 1; shot 07_home_rows
@@ -144,9 +145,9 @@ if [ -n "$URL" ]; then
   adb forward tcp:$PORT tcp:$PORT
   curl -s -m 10 "http://127.0.0.1:$PORT/$TOKEN" > "$OUT/transfer_page.html"; log "transfer page bytes: $(wc -c < "$OUT/transfer_page.html")"
   echo "uploaded from phone" > /tmp/from_phone.txt
-  CODE=$(curl -s -m 20 -o /dev/null -w "%{http_code}" -T /tmp/from_phone.txt "http://127.0.0.1:$PORT/$TOKEN/up?name=from_phone.txt")
+  CODE=$(curl -s -m 20 -o /dev/null -w "%{http_code}" -T /tmp/from_phone.txt "http://127.0.0.1:$PORT/$TOKEN/up?dir=%2Fstorage%2Femulated%2F0%2FDownload%2FAetherTest&name=from_phone.txt")
   log "upload HTTP $CODE"
-  curl -s -m 10 -o /tmp/dl.txt "http://127.0.0.1:$PORT/$TOKEN/dl?path=%2Fsdcard%2FDownload%2FAetherTest%2Ffrom_phone.txt"
+  curl -s -m 10 -o /tmp/dl.txt "http://127.0.0.1:$PORT/$TOKEN/dl?path=%2Fstorage%2Femulated%2F0%2FDownload%2FAetherTest%2Ffrom_phone.txt"
   log "download back: $(cat /tmp/dl.txt 2>/dev/null)"
   log "wrong token: $(curl -s -m 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/bad/dl?path=%2Fsdcard")"
   log "path escape: $(curl -s -m 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/$TOKEN/dl?path=%2Fdata%2Fdata%2Fcom.aether.one%2Fshared_prefs%2Faether.xml")"
@@ -214,6 +215,7 @@ key KEYCODE_HOME; sleep 6; log "HOME with fix: $(top)"; shot 42_home_button_fix
 # ------------------------------------------------------------------ memory + crashes
 adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 15
 pss mem_4_background $PKG
+log "home screen copies in memory: $(grep -m1 -o 'Activities: *[0-9]*' "$OUT/mem_4_background.txt")"
 page home; sleep 5; pss mem_5_home_again $PKG
 adb logcat -d > "$OUT/logcat_full.txt" 2>&1
 adb logcat -d -b crash > "$OUT/crash_buffer.txt" 2>&1

@@ -241,6 +241,7 @@ final class Widgets {
             holo = new HoloView(a);
             holo.setAccent(ui.accent);
             holo.setAnimate(ui.anim);
+            holo.setStillWhenIdle(true);
             r.addView(holo, ui.lp(140, 150));
             LinearLayout col = ui.col();
             state = ui.section(a.brain.name() + "  ·  standby");

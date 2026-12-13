@@ -40,12 +40,14 @@ public class HoloView extends View {
     private int state = IDLE;
     private float level, shown, yaw, glitch;
     private long last = SystemClock.uptimeMillis(), nextGlitch;
-    private boolean running = true, animate = true, beamOn = true;
+    private boolean running = true, animate = true, beamOn = true, stillWhenIdle;
 
     private final Runnable frame = new Runnable() {
         @Override public void run() {
             invalidate();
-            if (running && animate && getWindowVisibility() == VISIBLE) postDelayed(this, state == IDLE ? 66 : 33);
+            // Only while really on screen, and (for the home widget) only while Jarvis is active.
+            if (running && animate && isShown() && !(stillWhenIdle && state == IDLE && glitch <= 0.05f))
+                postDelayed(this, state == IDLE ? 66 : 33);
         }
     };
 
@@ -85,6 +87,8 @@ public class HoloView extends View {
     public void setLevel(float db) { level = Math.max(0f, Math.min(1f, (db + 2f) / 12f)); }
 
     public void setRunning(boolean on) { running = on; kick(); }
+    /** A still hologram while idle (no CPU use); it comes alive when Jarvis listens, thinks or speaks. */
+    public void setStillWhenIdle(boolean on) { stillWhenIdle = on; kick(); }
     public void setAnimate(boolean on) { animate = on; kick(); }
 
     private void kick() { removeCallbacks(frame); post(frame); }
@@ -143,7 +147,7 @@ public class HoloView extends View {
         else pulse = 0.05f + 0.04f * (float) Math.sin(t * 1.8f);
 
         // occasional glitch flicker
-        if (animate && now > nextGlitch) { glitch = 0.6f + rnd.nextFloat() * 0.4f; nextGlitch = now + 2500 + rnd.nextInt(4000); }
+        if (animate && now > nextGlitch && !(stillWhenIdle && state == IDLE)) { glitch = 0.6f + rnd.nextFloat() * 0.4f; nextGlitch = now + 2500 + rnd.nextInt(4000); }
         float shift = 0;
         if (glitch > 0.05f) { shift = (rnd.nextFloat() - 0.5f) * glitch * 6 * d; glitch *= 0.75f; }
 

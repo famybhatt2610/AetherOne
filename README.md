@@ -1,102 +1,82 @@
-# Aether One: holographic AI home screen for Android TV
+# Aether One 4.0: futuristic AI home screen for Android TV
 
-**One app** that replaces your TV home screen. It has a futuristic HUD, an AI voice assistant (default name: **Jarvis**) that understands **Hindi, English and Hinglish**, and it's designed for **very low memory** and a **tiny install size**.
+**One small app** that replaces your TV home screen: a sci-fi interface, a **hologram AI assistant (Jarvis)** that understands Hindi, English and Hinglish, a full **file manager**, a **web browser**, an **app store page** for every streaming app, and Android-TV-style **settings**. It needs no libraries and runs on **Android TV 5.0 and newer**, including Google TV.
 
-## Features
-| | |
+**Download:** [AetherOne.apk from the latest release](https://github.com/famybhatt2610/AetherOne/releases/latest)
+
+## What's inside
+| Page | What it does |
 |---|---|
-| **Home screen** | Holographic reactor clock, all TV apps (with banners), pinning, search, hide apps, sort by most used, PIN-locked Setup, clock screensaver |
-| **Voice** | TALK button, remote mic key, or hands-free wake word. Commands in English, Hindi and Hinglish ("YouTube kholo", "awaaz badhao", "light band karo") |
-| **Free AI built in** | Chat and image creation work **right after install, with no sign-in or key** (Pollinations free service) |
-| **Easy phone setup** | Press **PHONE** on the TV, scan the QR code, and choose your AI and paste keys comfortably on your phone |
-| **AI (all major providers)** | Claude, ChatGPT (OpenAI), Google Gemini, Groq, OpenRouter (hundreds of models), DeepSeek, or **local/offline AI** on your own PC (Ollama / LM Studio) |
-| **7 AI modes** | Assistant · Translator (Hindi⇄English) · Teacher · Kids storyteller · Movie guide · Chef · Quiz master |
-| **AI images** | "Draw a neon tiger in the rain" or "ek mountain ki photo banao" creates the picture and shows it on the TV |
-| **AI actions** | The AI can open apps, change volume, search YouTube, set timers, control the home and create images by itself |
-| **Daily tools** | Weather (free, no key needed), timers and reminders, time/date, status report, Wi-Fi/Bluetooth/Settings by voice |
-| **Smart home** | Lights, fans, ACs, curtains, locks and scenes through Home Assistant (works with most brands) |
-
-## Why it's light
-| Technique | Effect |
-|---|---|
-| No libraries at all (no AndroidX, Kotlin, OkHttp, Glide) | Release APK is expected to be **about 60–120 KB** |
-| Recycling app grid: only on-screen tiles hold images | Memory doesn't grow with the number of apps |
-| Icons pre-scaled to tile size; banners in RGB_565 | Half the image memory; icon cache capped at **3 MB** |
-| Voice and TTS start only when first used, and are freed after 10 minutes away | Nothing loaded at startup |
-| Every image is dropped the moment you open another app | Gives RAM back to Netflix, YouTube and others |
-| The HUD animates only while the assistant is active | Zero CPU/GPU while you browse |
-| App list cached on disk | Home screen appears instantly |
-
-**Live proof:** the info line on the HUD shows **APP RAM xx MB** (the app's real memory use, PSS). Turn off *Animations* in Setup for the lightest mode.
-
-> **About "20 MB":** on Android, even an empty app reports roughly 15–30 MB, because every app shares the Android system's own code, and how much of that gets counted varies by TV and Android version. Aether One is built so that its *own* memory use is as small as possible. Expect roughly 20–35 MB on the HUD, and less after you switch to another app. Check the APP RAM number on your TV.
-
-## Build the APK
-- **GitHub (no software needed):** upload this folder to a new GitHub repository. Open **Actions**, wait for the green tick, then download **AetherOne-apk**.
-- **Android Studio:** open the folder, then run Build → Build APK(s), or `assembleRelease`.
+| **Home** | Widgets (clock, weather with 4-day forecast, Jarvis, system, quick actions, timers, calendar, note, world clock, tip): add, remove and reorder them. Rows for Favourites, TV inputs (HDMI), your apps and suggested apps. |
+| **Apps** | Every installed app with banners, search, A–Z or most-used sort, favourites, hide, app info, uninstall. |
+| **Jarvis** | Hologram assistant. Talk or type. Instant answers for maths, units, currency and world time; facts from Wikipedia with the source shown; free AI chat and AI images with no sign-in; 7 modes (assistant, translator, teacher, kids stories, movie guide, chef, quiz). |
+| **Files** | Internal storage and USB drives. Copy, cut, paste, rename, delete, new folder, ZIP and unzip, sort, hidden files, details. Photo viewer, text viewer, video and music player, APK installer. **Phone transfer:** scan a QR code to send files between phone and TV over Wi-Fi. |
+| **Browser** | Full web browser with a **mouse pointer** you move with the remote, bookmarks, history, downloads, desktop mode and zoom. It runs separately and gives all its memory back when you close it. |
+| **Store** | YouTube, Netflix, Prime Video, JioHotstar, ZEE5, SonyLIV, Spotify, YouTube Kids, Plex, VLC, Kodi, AirScreen and more: **Open** if installed, **Get** opens Google Play on the right page. Search all of Google Play. |
+| **Settings** | Google sign-in (existing or new email or phone number), streaming sign-in help, Wi-Fi, Bluetooth, display, sound, cast and mirror guide, date and time, language, keyboard, accessibility, storage, apps, about. Updates (Aether One, Play Store apps, TV system). Theme colour, background, animations, screensaver, hidden apps, PIN lock, home-screen options. Resets (see below). |
 
 ## Install on the TV
-```
-adb connect <TV-IP>
-adb install app-release.apk
-adb shell pm grant com.aether.one android.permission.RECORD_AUDIO
-```
-Or copy the APK to a USB stick and open it with a file manager on the TV. On first start, Android asks **"Set Aether One as your default home app?"** Choose Aether One, then **Set as default**.
+1. **Download** `AetherOne.apk` from the [latest release](https://github.com/famybhatt2610/AetherOne/releases/latest).
+2. Copy it to a USB stick and open it on the TV with any file manager, or with a computer: `adb connect <TV-IP>` then `adb install AetherOne.apk`.
+3. Follow the 4-step welcome screen: language, **Set as Home**, **Sign in with Google**, meet Jarvis.
 
-**Google TV (Chromecast with Google TV, Sony/TCL/Hisense Google TV):** Google TV keeps the remote's HOME button for its own launcher even after you choose another default. Fix it once: **SETUP → tick "Google TV fix: HOME button always opens Aether One" → Save**. Then switch on **Aether One Home button** in the Accessibility screen that opens. This service only notices when Google's home screen opens and reads nothing else. On TVs without an Accessibility menu, see `rom/README.md` for the ADB method.
+> **Upgrading from version 3 or older:** uninstall the old Aether One once first. Version 4 uses a new permanent signing key, so from now on every update installs straight over the previous one.
 
-## Setup
-**Easiest:** press **PHONE** on the TV, scan the QR code with your phone (same Wi-Fi), fill in the page and tap **SAVE TO TV**. Or use the **SETUP** button with the remote.
+**Google TV** (Chromecast with Google TV, Sony, TCL, Hisense): Google TV keeps the HOME button for its own launcher. Turn on **Settings → Jarvis & home screen → Google TV HOME fix** once. It switches on the *Aether One Home button* accessibility service, which only notices when Google's home screen opens and reads nothing else.
 
-Big AI companies don't let other apps sign in with your ChatGPT, Gemini or Claude account. Their official way is an **API key**: you sign in on their website, create a key, and paste it once. The phone page links to each one.
+## Accounts and sign-in
+- **Google account:** Settings → *Sign in with Google* opens the TV's own Google sign-in. Use your existing Gmail or phone number, or create a new account. This one sign-in is used by Google Play, YouTube and Cast.
+- **Streaming apps** (Netflix, Prime Video, JioHotstar…) each keep their own account. Open the app and sign in once. Most show a code or QR to finish on your phone, or accept your mobile number with an OTP.
+- **Other AIs** (ChatGPT, Gemini, Claude, Groq, OpenRouter, DeepSeek, or your own PC with Ollama): Settings → *Set up from phone*, scan the QR code, choose the AI and paste its key on your phone. The free AI works without any of this.
 
-
-| Field | What to enter |
+## Resets
+| Reset | What happens |
 |---|---|
-| Voice language | Auto / English (India) / English (UK) / **Hindi** |
-| AI provider + key | **Free AI** needs nothing. Or pick another provider. Keys: console.anthropic.com (Claude), platform.openai.com (OpenAI), aistudio.google.com (Gemini, has a free tier), console.groq.com (Groq, has a free tier), openrouter.ai, platform.deepseek.com |
-| Model | Leave empty for the default. If a provider retires a model, type the new name here. |
-| Local AI | Install Ollama on a PC, run `ollama pull llama3.2`, and start it so it listens on the network (`OLLAMA_HOST=0.0.0.0`). Then enter `http://<PC-IP>:11434/v1`. Free and private. |
-| Image key | Optional. Free images work without it; an OpenAI key gives higher quality. |
-| City | Turns on the weather |
-| Home Assistant | Address + long-lived token (Profile → Security in Home Assistant) |
+| Clear cache | Frees space; nothing personal is removed |
+| Reset Jarvis & AI | Keys, AI choice, voice and smart-home settings, conversation |
+| Reset home layout | Widgets, favourites, hidden apps, colours |
+| Reset browser | Bookmarks, history, cookies, saved logins |
+| Reset Aether One | Everything in Aether One, as on first start. Your files and other apps stay. |
+| Return to Android TV's home | Stops Aether One from taking the HOME button and opens the TV's own home screen |
+| **Factory reset TV** | Opens the TV's own factory reset. It erases everything and brings back the **original Android TV software** exactly as it came from the shop (Aether One is removed too). The TV asks again before erasing. |
 
-**Tip:** to type long keys, use the **Google TV app** on your phone as a keyboard, or run `adb shell input text "your-key"` while the field is selected.
+## Updates
+Aether One checks once a day (or Settings → Updates → *Check for a new version*) and installs new versions over the old one, keeping your settings. Play Store apps and the TV's own software are updated from the same Settings section.
 
 ## Try saying
 | English | Hindi / Hinglish |
 |---|---|
-| "Open Netflix" | "Netflix kholo" / "नेटफ्लिक्स खोलो" |
-| "Volume up" / "Volume 30" / "Mute" | "Awaaz badhao" / "Volume 30 karo" / "Awaaz band karo" |
-| "Play lofi music on YouTube" | "Lofi music YouTube pe chalao" |
-| "What's the weather?" | "Aaj ka mausam kaisa hai?" |
-| "Set a timer for 10 minutes" | "10 minute ka timer lagao" |
-| "Remind me in 20 minutes to call mom" | |
-| "Turn off the bedroom light" | "Bedroom light band karo" |
+| "Open Netflix" · "Install JioHotstar" | "Netflix kholo" · "Hotstar download karo" |
+| "25 times 48" · "18% of 2499" | "12 guna 12 kitna hai" |
+| "10 km to miles" · "100 dollars to rupees" | |
+| "Time in London" · "Weather tomorrow" | "Dubai mein time kya hai" · "Kal ka mausam" |
+| "Who was APJ Abdul Kalam?" | "Taj Mahal kisne banwaya?" |
+| "Search the web for cricket score" · "Open files" | "Google pe search karo…" |
+| "Volume 30" · "Mute" · "Set a timer for 10 minutes" | "Awaaz badhao" · "10 minute ka timer lagao" |
 | "Draw a dragon over Mumbai" | "Ek dragon ki photo banao" |
-| "Switch to translator mode" | "Kahani mode" / "Quiz mode" |
-| "Status report" | "System kaisa hai" |
-| Anything else | The AI answers in the language you used |
+| "How do I cast my phone?" · "Sign in" | "Phone se TV pe kaise chalaye" |
 
-**Remote keys:** OK opens an app · Hold OK or MENU shows app options (pin, move, hide, info, uninstall) · BACK stops the assistant or clears search · HOME jumps to the top.
-
-## Tested on
-Every build is automatically installed and used on **Google TV (Android 14)** and **Android TV (Android 11)** system images on GitHub. The tests cover launch, the Home-app prompt, typed commands (English and Hinglish), free AI chat, free AI images, app grid navigation and options, phone QR setup with a real form post, weather, Setup and memory, with crash and freeze (ANR) checks. Test screenshots and logs are published to the `build-output` branch.
-
-| Measured | Android TV 11 | Google TV 14 |
-|---|---|---|
-| Aether One, home screen idle | ~25 MB | ~25 MB |
-| Google's own launcher | ~36 MB | ~63 MB |
-| Aether One after AI chat + image | ~28–34 MB | ~34–39 MB |
-| Crashes / freezes | none | none |
+## Why it's light
+| Technique | Effect |
+|---|---|
+| No libraries at all (no AndroidX, Kotlin, OkHttp, Glide) | APK of a few hundred KB |
+| Pages are built only when opened; the app grid recycles its tiles | Memory doesn't grow with the number of apps |
+| Icon cache capped at 3 MB; banners in RGB_565 | Half the image memory |
+| Voice starts on first use; images are dropped when another app opens | RAM goes back to the app you're watching |
+| Browser in its own process that ends when closed | The web costs nothing after you close it |
+| Background drawn once; hologram animates only while active | No CPU or GPU use while you browse |
 
 ## Honest limits
-- Speech recognition comes from the TV, usually the Google app. Without it, use **ASK** to type.
-- Some TVs send the remote's mic button to Google Assistant. If so, use TALK or the wake word.
-- The wake word listens only while the home screen is visible; Android blocks hidden background listening.
-- AI answers need internet, except with a local AI. Weather needs internet. Timers last only while the TV stays on.
-- The free AI service is shared by many people, so it can be slow or busy at times. For guaranteed speed, add your own AI key.
-- Image creation with an OpenAI key costs a few cents per image on your OpenAI account.
+- **Apps can't be put inside a launcher.** Netflix, YouTube, Prime Video, Hotstar and Google Play are separate apps owned by their companies. Aether One opens them, or installs them through Google Play in one click.
+- **Screen mirroring** uses the Chromecast built into Android TV (Android phones and casting from apps). iPhone AirPlay needs the free AirScreen app; the Store page installs it.
+- **A launcher can't replace Android itself.** A factory reset always brings back the TV's original software, as requested; it also removes Aether One.
+- Speech recognition comes from the TV (usually the Google app). Without it, type with **Ask**.
+- The free AI is shared by many people and allows about one answer per 45 seconds. Add your own key for unlimited speed.
+- "Allow access to all files" must be switched on once for the file manager on Android 11+ (the app opens the right screen).
+- The signing key (`app/aether-release.jks`) is public in this repository so GitHub can build every version. Only install Aether One from this repository's releases.
 
-## Make it the OS
-`rom/` has the system-app kit and an original holographic **boot animation**, so the TV boots straight into Aether One. See `rom/README.md`.
+## Build it yourself
+Every push to `main` builds the APK on GitHub Actions and installs and uses it on TV emulators. Locally: open the folder in Android Studio, or run `./gradlew assembleRelease`.
+
+## Tested on
+TEST_RESULTS_PLACEHOLDER
