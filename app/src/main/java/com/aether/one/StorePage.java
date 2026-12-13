@@ -102,9 +102,15 @@ final class StorePage extends Page {
         top.addView(ui.button("Search Play Store", "search", false, v -> a.searchPlayStore()), ui.lpm(-2, -2, 12, 0, 0, 0));
         top.addView(ui.button("Update apps", "update", false, v -> a.openPlayStoreUpdates()), ui.lpm(-2, -2, 12, 0, 0, 0));
         top.addView(ui.button("Install from link", "download", false, v -> a.installFromLink()), ui.lpm(-2, -2, 12, 0, 0, 0));
-        TextView note = ui.text("Apps install from Google Play. Each streaming app asks you to sign in once.", 12, Ui.FAINT);
-        top.addView(note, ui.lpm(-2, -2, 18, 0, 0, 0));
-        col.addView(top, ui.lpm(-1, -2, 6, 4, 0, 6));
+        // Buttons scroll sideways on narrow screens; the note has its own line, so nothing
+        // in this row can be squeezed to zero width (which made the whole page look empty).
+        top.setPadding(ui.dp(6), ui.dp(6), ui.dp(16), ui.dp(6));
+        android.widget.HorizontalScrollView tops = new android.widget.HorizontalScrollView(a);
+        tops.setHorizontalScrollBarEnabled(false);
+        tops.addView(top);
+        col.addView(tops, ui.lpm(-1, -2, 0, 0, 0, 0));
+        TextView note = ui.text("Apps install from Google Play (Amazon Appstore on Fire TV). Your apps keep their own sign-in.", 12, Ui.FAINT);
+        col.addView(note, ui.lpm(-1, -2, 8, 2, 0, 8));
 
         for (String cat : CATEGORIES) {
             LinearLayout row = ui.row();

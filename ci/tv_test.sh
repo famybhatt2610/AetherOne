@@ -187,7 +187,7 @@ page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; for i in 1 
 tap_text "Continue" 4; log "factory reset screen: $(top)"; shot 38_factory_screen; key KEYCODE_BACK; sleep 2; key KEYCODE_BACK
 
 log "backup and restore"
-page settings; page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; tap_text "Back up Aether" 4; shot 38b_backup_saved
+page settings; page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; for i in $(seq 1 10); do key KEYCODE_DPAD_LEFT; done; tap_text "Back up Aether" 4; shot 38b_backup_saved
 uidump; grep -o 'Saved to:[^"]*' /tmp/u.xml | head -1 | sed 's/^/    /' >> "$OUT/steps.txt"
 adb shell ls -l /sdcard/Download/Aether-backup.json >> "$OUT/steps.txt" 2>&1
 key KEYCODE_BACK

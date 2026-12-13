@@ -305,11 +305,16 @@ function currency(q, done) {
   var a = CUR[m[2]], b = CUR[m[3]], v = parseFloat(m[1]);
   var peg = {AED: 3.6725};
   var from = peg[a] ? "USD" : a, to = peg[b] ? "USD" : b;
-  getJSON("https://api.frankfurter.app/latest?from=" + from + "&to=" + to, function (o) {
+  function ok(o) {
     var rate = from === to ? 1 : o.rates[to];
     if (peg[a]) rate = rate / peg[a]; if (peg[b]) rate = rate * peg[b];
     done(v + " " + a + " is about " + fmt(v * rate) + " " + b + " (today's reference rate).", "European Central Bank via Frankfurter");
-  }, function () { done("I couldn't get today's exchange rate.", null); });
+  }
+  function fail() { done("I couldn't get today's exchange rate.", null); }
+  if (from === to) { ok({rates: {}}); return true; }
+  getJSON("https://api.frankfurter.dev/v1/latest?base=" + from + "&symbols=" + to, ok, function () {
+    getJSON("https://api.frankfurter.app/latest?from=" + from + "&to=" + to, ok, fail);
+  });
   return true;
 }
 function wiki(q, done) {
@@ -325,7 +330,7 @@ function wiki(q, done) {
 }
 function ai(q, context, done) {
   var sys = "You are Jarvis, a calm, polite TV assistant. Reply in the user's language in one to three short sentences, no markdown." +
-    (context ? " Use this reference and mention the source briefly: " + context.substring(0, 1200) : "");
+    (context ? " Base the answer on this Wikipedia extract and end with 'according to Wikipedia': " + context.substring(0, 1200) : "");
   getText("https://text.pollinations.ai/" + encodeURIComponent(q) + "?model=openai&referrer=aether-one&system=" + encodeURIComponent(sys), function (t) {
     done(t && t.length < 4000 ? t.replace(/[*#_`]/g, "") : null);
   }, function () { done(null); });
@@ -396,6 +401,7 @@ function show(p) {
   for (var k = 0; k < pages.length; k++) pages[k].className = "page" + (pages[k].id === "p-" + p ? " on" : "");
   if (p === "jarvis") holo.kick();
   if (p === "home") mini.kick();
+  if (cur && /(^|\s)tab(\s|$)/.test(cur.className)) focus(document.querySelector(".tab.sel"));
 }
 function activate(el) {
   if (!el) return;
