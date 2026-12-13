@@ -59,12 +59,12 @@ Aether One checks once a day (or Settings → Updates → *Check for a new versi
 ## Why it's light
 | Technique | Effect |
 |---|---|
-| No libraries at all (no AndroidX, Kotlin, OkHttp, Glide) | APK of a few hundred KB |
+| No libraries at all (no AndroidX, Kotlin, OkHttp, Glide) | The whole app is a **165 KB** APK |
 | Pages are built only when opened; the app grid recycles its tiles | Memory doesn't grow with the number of apps |
 | Icon cache capped at 3 MB; banners in RGB_565 | Half the image memory |
-| Voice starts on first use; images are dropped when another app opens | RAM goes back to the app you're watching |
+| Voice starts on first use; pages you aren't on and all pictures are dropped when another app opens | RAM goes back to the app you're watching |
 | Browser in its own process that ends when closed | The web costs nothing after you close it |
-| Background drawn once; hologram animates only while active | No CPU or GPU use while you browse |
+| Background drawn once; the Home hologram moves only while Jarvis listens, thinks or speaks | No CPU or GPU use while you browse |
 
 ## Honest limits
 - **Apps can't be put inside a launcher.** Netflix, YouTube, Prime Video, Hotstar and Google Play are separate apps owned by their companies. Aether One opens them, or installs them through Google Play in one click.
@@ -79,4 +79,18 @@ Aether One checks once a day (or Settings → Updates → *Check for a new versi
 Every push to `main` builds the APK on GitHub Actions and installs and uses it on TV emulators. Locally: open the folder in Android Studio, or run `./gradlew assembleRelease`.
 
 ## Tested on
-TEST_RESULTS_PLACEHOLDER
+Every build is installed and used automatically on **five TV system images**: Android TV 5.1, 9 and 11, and Google TV 14 and 16. The test goes through the whole launcher the way a person would: setup, widgets (menu, add/remove), the app grid and app options, Jarvis (calculator, units, currency, world time, a Wikipedia-backed AI answer, weather tomorrow), the file manager (open a photo and a text file, unzip, play a video, rename, phone transfer up and down plus two security checks), the browser, the Store, Google sign-in, Bluetooth, date and time, system update, clear cache, the factory-reset screen, phone setup with a real form, and the HOME button. Screenshots and logs go to the `build-output` branch.
+
+Results of the build in the latest release (memory is the app's real total, PSS):
+
+| | Android TV 5.1 | Android TV 9 | Android TV 11 | Google TV 14 | Google TV 16 |
+|---|---|---|---|---|---|
+| Crashes / freezes | none | none | none | none | none |
+| Home screen, idle | 16 MB | 28 MB | 30 MB | 36 MB | 27 MB |
+| After AI answers | 22 MB | 37 MB | 35 MB | 41 MB | 34 MB |
+| Another app in front | 21 MB | 35 MB | 47 MB | 38 MB | 29 MB |
+| Back on the home screen | 24 MB | 35 MB | 38 MB | 47 MB | 38 MB |
+| TV's own launcher | 49 MB | 41 MB | 39 MB | 61 MB | 60 MB |
+| HOME button | Android asks once which home to use | Aether One | Aether One | Aether One | Aether One (with the HOME fix) |
+
+All 35 test steps pass on all five versions. Memory varies by a few MB from run to run. Right after you switch screens Android can briefly keep a second, already-closed copy of the home screen until it cleans up, which shows in the "another app in front" column on some versions.
