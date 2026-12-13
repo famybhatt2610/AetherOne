@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.software.live_tv" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- file manager -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- installing APKs from the file manager and self-update -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <intent>
@@ -28,21 +39,28 @@
         <intent>
             <action android:name="android.intent.action.SEARCH" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
         <package android:name="com.google.android.apps.tv.launcherx" />
         <package android:name="com.google.android.tvlauncher" />
+        <package android:name="com.android.vending" />
     </queries>
 
-    <!-- usesCleartextTraffic: Home Assistant on the local network is usually plain http -->
+    <!-- usesCleartextTraffic: Home Assistant / local AI on the home network are usually plain http -->
     <application
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:hardwareAccelerated="true"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
+        android:largeHeap="false"
+        android:requestLegacyExternalStorage="true"
         android:supportsRtl="true"
         android:theme="@style/Aether"
-        android:largeHeap="false"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="true"
+        tools:targetApi="34">
 
         <activity
             android:name=".MainActivity"
@@ -67,6 +85,37 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Web browser in its own process: closing it returns all WebView memory -->
+        <activity
+            android:name=".BrowserActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:exported="false"
+            android:label="Aether Browser"
+            android:process=":web"
+            android:screenOrientation="landscape"
+            android:theme="@style/AetherFull"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ViewerActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/AetherFull" />
+
+        <activity
+            android:name=".PlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/AetherFull" />
+
+        <!-- Shares only the files the user opens with another app (read-only, per-link permission) -->
+        <provider
+            android:name=".FilesProvider"
+            android:authorities="com.aether.one.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- Optional Google TV fix: HOME button opens Aether One (user enables it in Accessibility) -->
         <service

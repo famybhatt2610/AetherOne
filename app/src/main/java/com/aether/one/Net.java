@@ -13,6 +13,47 @@ import java.nio.charset.StandardCharsets;
 /** Tiny HTTP helper on top of HttpURLConnection (no OkHttp = smaller APK, less RAM). */
 final class Net {
 
+    private static boolean tlsReady;
+
+    /**
+     * Old TVs (Android 7.0 and older) don't trust the newer root certificates many
+     * sites use today (e.g. Let's Encrypt ISRG Root X1), so HTTPS fails there.
+     * The build bundles those public roots in assets/certs; on old Android we add
+     * them to the system's trusted list for this app only. Newer TVs are untouched.
+     */
+    static synchronized void init(android.content.Context c) {
+        if (tlsReady || android.os.Build.VERSION.SDK_INT >= 25) return;
+        tlsReady = true;
+        try {
+            String[] names = c.getAssets().list("certs");
+            if (names == null || names.length == 0) return;
+            java.security.KeyStore system = java.security.KeyStore.getInstance("AndroidCAStore");
+            system.load(null, null);
+            java.security.KeyStore ks = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            ks.load(null, null);
+            java.util.Enumeration<String> aliases = system.aliases();
+            int i = 0;
+            while (aliases.hasMoreElements()) {
+                String al = aliases.nextElement();
+                java.security.cert.Certificate cert = system.getCertificate(al);
+                if (cert != null) ks.setCertificateEntry("sys" + (i++), cert);
+            }
+            java.security.cert.CertificateFactory cf = java.security.cert.CertificateFactory.getInstance("X.509");
+            for (String n : names) {
+                try (InputStream in = c.getAssets().open("certs/" + n)) {
+                    for (java.security.cert.Certificate cert : cf.generateCertificates(in)) ks.setCertificateEntry("extra" + (i++), cert);
+                }
+            }
+            javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init(ks);
+            javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+            ctx.init(null, tmf.getTrustManagers(), null);
+            javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(ctx.getSocketFactory());
+        } catch (Throwable ignored) {
+            // keep the system default if anything goes wrong
+        }
+    }
+
     static final class Resp {
         final int code; final String body;
         Resp(int code, String body) { this.code = code; this.body = body; }

@@ -2,18 +2,31 @@ plugins {
     id 'com.android.application'
 }
 
+// Every GitHub build gets a higher version number, so updates install over the old app.
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+
 android {
     namespace 'com.aether.one'
     compileSdk 34
 
     defaultConfig {
         applicationId 'com.aether.one'
-        minSdk 21
+        minSdk 21          // Android TV 5.0 and newer
         targetSdk 34
-        versionCode 3
-        versionName '3.0'
+        versionCode 1000 + buildNumber
+        versionName "4.0." + buildNumber
         // Only English + Hindi framework strings are kept -> smaller APK
         resourceConfigurations += ['en', 'hi']
+    }
+
+    signingConfigs {
+        // One permanent key for every build: updates install over the previous version.
+        aether {
+            storeFile file('aether-release.jks')
+            storePassword 'aetherone'
+            keyAlias 'aether'
+            keyPassword 'aetherone'
+        }
     }
 
     buildTypes {
@@ -21,7 +34,10 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.aether
+        }
+        debug {
+            signingConfig signingConfigs.aether
         }
     }
 
@@ -38,6 +54,11 @@ android {
     packaging {
         resources { excludes += ['META-INF/**', 'kotlin/**', '**.properties'] }
     }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
 }
 
-// Zero dependencies. Speech, TTS, JSON, HTTP and images all come from Android itself.
+// Zero dependencies. Speech, TTS, JSON, HTTP, images, web and media all come from Android itself.

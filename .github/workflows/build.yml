@@ -22,6 +22,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Add Let's Encrypt root certificates (HTTPS on Android 5-7)
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p app/src/main/assets/certs
+          curl -sfL -m 30 https://letsencrypt.org/certs/isrgrootx1.pem -o app/src/main/assets/certs/isrgrootx1.pem
+          curl -sfL -m 30 https://letsencrypt.org/certs/isrg-root-x2.pem -o app/src/main/assets/certs/isrgrootx2.pem
+          for f in app/src/main/assets/certs/*.pem; do openssl x509 -in "$f" -noout -subject -enddate || rm -f "$f"; done
+          ls -l app/src/main/assets/certs
+
       - name: Build release APK
         id: build
         continue-on-error: true
@@ -31,7 +41,7 @@ jobs:
           set -o pipefail
           ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
 
-      - name: Probe free AI and weather services
+      - name: Probe free AI, weather, search and currency services
         continue-on-error: true
         run: bash ci/probe_ai.sh > probe.txt 2>&1
 
@@ -63,17 +73,26 @@ jobs:
   tv-test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: google-tv-api34
-            target: google-tv
-            api: 34
-          - name: android-tv-api30
+          - name: android-tv-5.1-api22
+            target: android-tv
+            api: 22
+          - name: android-tv-9-api28
+            target: android-tv
+            api: 28
+          - name: android-tv-11-api30
             target: android-tv
             api: 30
+          - name: google-tv-14-api34
+            target: google-tv
+            api: 34
+          - name: google-tv-16-api36
+            target: google-tv
+            api: 36
     steps:
       - uses: actions/checkout@v4
 
@@ -153,6 +172,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create latest site/AetherOne.apk -R "$GITHUB_REPOSITORY" \
-            --title "Aether One - latest build" \
+          gh release create latest site/AetherOne.apk -R "$GITHUB_REPOSITORY" --latest \
+            --title "Aether One 4.0.${GITHUB_RUN_NUMBER} (build $((1000 + GITHUB_RUN_NUMBER)))" \
             --notes "Download AetherOne.apk, copy it to your Android TV and install it. Built from ${GITHUB_SHA::7}."

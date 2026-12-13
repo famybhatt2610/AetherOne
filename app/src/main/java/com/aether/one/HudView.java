@@ -81,6 +81,9 @@ public class HudView extends View {
     public void setStats(float memUsed, float stoUsed) { mem = memUsed; sto = stoUsed; }
     public void setTime(String t) { time = t; invalidate(); }
     public void setName(String n) { name = n.toUpperCase(Locale.ROOT); invalidate(); }
+    private String sub;
+    /** Replaces the state label under the clock (null = show the assistant state). */
+    public void setSub(String s) { sub = s; invalidate(); }
     public void boot() { bootStart = SystemClock.uptimeMillis(); kick(); }
 
     public void setRunning(boolean on) { running = on; kick(); }
@@ -183,7 +186,7 @@ public class HudView extends View {
         small.setAlpha((int) (255 * e));
         c.drawText(name, cx, cy + R * 0.21f, small);
         small.setAlpha((int) (150 * e));
-        c.drawText(boot < 1f ? "INITIALISING" : LABEL[state], cx, cy + R * 0.33f, small);
+        c.drawText(boot < 1f ? "INITIALISING" : sub != null ? sub : LABEL[state], cx, cy + R * 0.33f, small);
 
         c.restore();
     }

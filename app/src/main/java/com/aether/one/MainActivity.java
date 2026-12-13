@@ -17,7 +17,6 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
@@ -26,15 +25,14 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Debug;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
-import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.util.LruCache;
 import android.view.Gravity;
@@ -42,18 +40,15 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.GridView;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -83,70 +78,82 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Aether One: holographic home screen + multi-AI voice assistant for Android TV,
- * built for very low memory.
+ * Aether One: a futuristic Android TV home screen with a hologram AI assistant.
  *
- * Memory design:
- *  - GridView recycles tiles: only on-screen tiles hold icon bitmaps.
- *  - Icons pre-scaled to tile size; banners RGB_565; LRU cache capped (<= 3 MB).
- *  - Voice / TTS created lazily, released after 10 min away from home.
- *  - Leaving the home screen (onTrimMemory UI_HIDDEN) drops every bitmap.
- *  - No full-screen animation: the HUD only animates while the assistant is active.
- *  - The app shows its own live RAM use (PSS) so you can verify it.
+ * The activity is the shell: top navigation, page switching, the Jarvis
+ * hologram overlay, voice, dialogs and system integration. Each screen lives
+ * in its own Page class (HomePage, AppsPage, JarvisPage, FilesPage,
+ * BrowserPage, StorePage, SettingsPage).
+ *
+ * Memory: pages build lazily; icons are pre-scaled and cached (<= 3 MB); voice
+ * starts on first use; everything image-related is dropped when another app is
+ * in front; the browser runs in its own process and ends with it.
  */
 public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Host {
 
-    private static final int ACCENT = 0xFF00E5FF, AMBER = 0xFFFFB300, RED = 0xFFFF4D5E;
-    private static final int TEXT = 0xFFE8F6FF, DIM = 0x99E8F6FF, FAINT = 0x66E8F6FF;
-    private static final int CARD = 0x1AFFFFFF, CARD_ON = 0x30FFFFFF, STROKE = 0x22FFFFFF;
-    private static final int TILE_W = 150, TILE_H = 84;
-    private static final int REQ_MIC = 7, REQ_SPEECH = 42, REQ_HOME = 43;
+    static final int PAGE_HOME = 0, PAGE_APPS = 1, PAGE_JARVIS = 2, PAGE_FILES = 3, PAGE_BROWSER = 4, PAGE_STORE = 5, PAGE_SETTINGS = 6;
+    private static final int REQ_MIC = 7, REQ_SPEECH = 42, REQ_HOME = 43, REQ_STORAGE = 44;
     private static final long AMBIENT_MS = 5 * 60_000L, RELEASE_VOICE_MS = 10 * 60_000L;
     private static final String[] LANG_TAGS = {"auto", "en-IN", "en-GB", "hi-IN"};
     private static final String[] LANG_NAMES = {"Auto (TV language)", "English (India)", "English (UK)", "Hindi"};
+    static final String[] BACKGROUNDS = {"Aurora", "Holo grid", "Pure black"};
 
     static final class Icon {
         final Bitmap bmp; final boolean banner;
         Icon(Bitmap bmp, boolean banner) { this.bmp = bmp; this.banner = banner; }
     }
 
-    static final class Holder {
-        ImageView image; TextView label; GradientDrawable bg, ring; App app; boolean lit;
+    static final class TimerItem {
+        final long due; final String what; Runnable run;
+        TimerItem(long due, String what) { this.due = due; this.what = what; }
     }
 
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private final ExecutorService think = Executors.newSingleThreadExecutor();
-    private final List<App> apps = new ArrayList<>();
-    private final List<App> shown = new ArrayList<>();
+    static final class Exchange {
+        final String q, a, source;
+        Exchange(String q, String a, String source) { this.q = q; this.a = a; this.source = source; }
+    }
+
+    final Handler handler = new Handler(Looper.getMainLooper());
+    final ExecutorService io = Executors.newSingleThreadExecutor();
+    final ExecutorService think = Executors.newSingleThreadExecutor();
+    final List<App> apps = new ArrayList<>();
     private volatile List<App> appsSnap = Collections.emptyList();
-    private final LinkedHashSet<String> pins = new LinkedHashSet<>();
-    private final Set<String> hidden = new HashSet<>();
-    private final Map<String, Integer> uses = new HashMap<>();
-    private final List<Runnable> timers = new ArrayList<>();
+    private final Map<String, App> byKey = new HashMap<>();
+    final LinkedHashSet<String> pins = new LinkedHashSet<>();
+    final Set<String> hidden = new HashSet<>();
+    final Map<String, Integer> uses = new HashMap<>();
+    final List<TimerItem> timers = new ArrayList<>();
+    final List<Exchange> history = new ArrayList<>();
     private LruCache<String, Icon> icons;
 
-    private SharedPreferences prefs;
-    private float den;
-    private boolean resumed, pendingTalk, listenAfterSpeak, released, animations, firstFocus = true;
+    SharedPreferences prefs;
+    Ui ui;
+    float den;
+    private boolean resumed, pendingTalk, listenAfterSpeak, released;
     private long readyMs = -1;
-    private volatile int appRamMb = -1;
-    private float memUsed = -1;
+    volatile int appRamMb = -1;
+    float memUsed = -1, stoUsed = -1;
+    String lastReply = "";
+    private int holo = HoloView.IDLE;
+    private String lastQuestion;
 
-    private VoiceIO voice;
-    private Brain brain;
-    private Ai ai;
-    private SmartHome home;
-    private Weather weather;
+    VoiceIO voice;
+    Brain brain;
+    Ai ai;
+    SmartHome home;
+    Weather weather;
 
-    private HudView hud;
-    private GridView grid;
-    private Tiles adapter;
-    private TextView info, youText, replyText, footer, talkChip, modeChip, ambientClock, ambientInfo;
-    private EditText search;
-    private FrameLayout ambient;
+    Page[] pages;
+    private int current = -1;
+    private final TextView[] tabs = new TextView[7];
+    private final GradientDrawable[] tabBgs = new GradientDrawable[7];
+    private FrameLayout content, ambient, overlay, onboarding;
+    private TextView status, clockText, ambientClock, ambientInfo, ovYou, ovReply, ovSource;
+    private HoloView ovHolo;
+    private ScrollView ovScroll;
     private PhoneSetup phone;
     private AlertDialog phoneDialog;
+    private Runnable storageCallback;
     /** Increases whenever the user cancels, so late AI answers are ignored. */
     private int requestSeq;
 
@@ -158,7 +165,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         final long createdAt = SystemClock.uptimeMillis();
         den = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("aether", MODE_PRIVATE);
-        animations = prefs.getBoolean("anim", true);
+        Net.init(getApplicationContext());
+        ui = new Ui(this, prefs.getInt("accent", 0), prefs.getBoolean("anim", true));
         loadSets();
 
         int kb = (int) Math.min(3072, Runtime.getRuntime().maxMemory() / 1024 / 16);
@@ -174,62 +182,54 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         voice.setWakeWord(brain.name());
         voice.setLanguage(prefs.getString("lang", "auto"));
 
-        setContentView(buildUi());
-        hud.setName(brain.name());
-        hud.setAnimate(animations);
-
         List<App> cached = readCache();
-        if (!cached.isEmpty()) setApps(cached);
+        if (!cached.isEmpty()) setAppsQuiet(cached);
+
+        pages = new Page[]{new HomePage(this), new AppsPage(this), new JarvisPage(this), new FilesPage(this),
+                new BrowserPage(this), new StorePage(this), new SettingsPage(this)};
+        setContentView(buildShell());
+        int start = pageFromIntent(getIntent());
+        showPage(start >= 0 ? start : PAGE_HOME, false);
+        handler.post(() -> { if (tabs[current] != null) tabs[current].requestFocus(); });
+
         refreshApps(false);
         registerPackageReceiver();
 
-        if (animations) hud.boot();
-        getWindow().getDecorView().post(new Runnable() {
-            @Override public void run() {
-                long now = SystemClock.uptimeMillis();
-                // Count from process start on a cold start; if the process was already alive
-                // (e.g. started by the HOME-button service), count from this screen's creation.
-                long fromProcess = Build.VERSION.SDK_INT >= 24 ? now - android.os.Process.getStartUptimeMillis() : -1;
-                readyMs = fromProcess > 0 && fromProcess < 5000 ? fromProcess : now - createdAt;
-                updateFooter();
-            }
+        getWindow().getDecorView().post(() -> {
+            long now = SystemClock.uptimeMillis();
+            long fromProcess = Build.VERSION.SDK_INT >= 24 ? now - android.os.Process.getStartUptimeMillis() : -1;
+            readyMs = fromProcess > 0 && fromProcess < 5000 ? fromProcess : now - createdAt;
         });
+
         // Greet once per TV boot (Android may recreate the app after memory trimming).
         long bootId = (System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 60_000L;
         boolean firstRun = !prefs.contains("boot_id");
         if (Math.abs(prefs.getLong("boot_id", -10) - bootId) > 1) {
             prefs.edit().putLong("boot_id", bootId).apply();
-            if (prefs.getBoolean("greet", true)) {
-                ui.postDelayed(new Runnable() {
-                    @Override public void run() { if (hud.getState() == HudView.IDLE) respond(brain.greeting()); }
-                }, 1700);
+            if (prefs.getBoolean("greet", true) && !firstRun) {
+                handler.postDelayed(() -> { if (holo == HoloView.IDLE) speakOnly(brain.greeting()); }, 1800);
             }
         }
-        if (firstRun) {
-            ui.postDelayed(new Runnable() { @Override public void run() { askDefaultHome(false); } }, 5000);
-            if (isInstalled("com.google.android.apps.tv.launcherx") || isInstalled("com.google.android.tvlauncher")) {
-                ui.postDelayed(new Runnable() {
-                    @Override public void run() {
-                        if (!homeServiceOn() && hud.getState() == HudView.IDLE)
-                            showReply("Tip: so the remote's HOME button opens Aether One, go to SETUP and tick \"Google TV fix\".", false);
-                    }
-                }, 20000);
-            }
-            replyText.setText("Welcome! Free AI is ready — press TALK or ASK. Press PHONE to set up comfortably from your phone.");
-        }
+        if (!prefs.getBoolean("onboarded", false)) handler.postDelayed(this::showOnboarding, 400);
+        else if (System.currentTimeMillis() - prefs.getLong("update_check", 0) > 24 * 3_600_000L) handler.postDelayed(() -> checkUpdate(false), 8000);
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        ui.removeCallbacks(releaseVoice);
-        hud.setRunning(true);
-        if (released) { released = false; adapter.notifyDataSetChanged(); }
-        ui.removeCallbacks(tick);
+        handler.removeCallbacks(releaseVoice);
+        if (released) {
+            released = false;
+            for (Page p : pages) if (p instanceof AppsPage) ((AppsPage) p).reloadImages();
+            if (current >= 0) pages[current].onAppsChanged();
+        }
+        handler.removeCallbacks(tick);
         tick.run();
-        ui.removeCallbacks(statsTick);
+        handler.removeCallbacks(statsTick);
         statsTick.run();
         if (weather.configured() && weather.stale()) refreshWeather();
+        if (storageCallback != null && hasStorage()) { Runnable r = storageCallback; storageCallback = null; r.run(); }
+        if (current == PAGE_FILES) pages[PAGE_FILES].onShow();
         applyWake();
         bumpAmbient();
     }
@@ -238,11 +238,11 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         resumed = false;
         voice.stopPassive();
         if (voice.isActive()) voice.cancel();
-        hud.setRunning(false);
-        ui.removeCallbacks(tick);
-        ui.removeCallbacks(statsTick);
-        ui.removeCallbacks(showAmbient);
-        ui.postDelayed(releaseVoice, RELEASE_VOICE_MS);
+        handler.removeCallbacks(tick);
+        handler.removeCallbacks(statsTick);
+        handler.removeCallbacks(secondTick);
+        handler.removeCallbacks(showAmbient);
+        handler.postDelayed(releaseVoice, RELEASE_VOICE_MS);
         super.onPause();
     }
 
@@ -251,28 +251,67 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         super.onTrimMemory(level);
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             icons.evictAll();
-            for (int i = 0; i < grid.getChildCount(); i++) {
-                Object tag = grid.getChildAt(i).getTag();
-                if (tag instanceof Holder) { ((Holder) tag).image.setImageDrawable(null); ((Holder) tag).app = null; }
-            }
+            for (Page p : pages) if (p instanceof AppsPage) ((AppsPage) p).dropImages();
             released = true;
-            // Return the freed image memory to the system right away (UI is hidden, so no jank).
-            ui.postDelayed(new Runnable() { @Override public void run() { if (!resumed) { System.gc(); System.runFinalization(); } } }, 400);
+            handler.postDelayed(() -> { if (!resumed) { System.gc(); System.runFinalization(); } }, 400);
         }
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) voice.release();
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            voice.release();
+            for (int i = 0; i < pages.length; i++) if (i != current) pages[i].release();
+        }
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
         hideAmbient();
-        goHome();
+        hideOverlay();
+        int p = pageFromIntent(intent);
+        showPage(p >= 0 ? p : PAGE_HOME, false);
+        handler.post(() -> tabs[current].requestFocus());
+    }
+
+    private static int pageFromIntent(Intent i) {
+        String p = i == null ? null : i.getStringExtra("page");
+        if (p == null) return -1;
+        switch (p) {
+            case "home": return PAGE_HOME;
+            case "apps": return PAGE_APPS;
+            case "jarvis": return PAGE_JARVIS;
+            case "files": return PAGE_FILES;
+            case "browser": return PAGE_BROWSER;
+            case "store": return PAGE_STORE;
+            case "settings": return PAGE_SETTINGS;
+            default: return -1;
+        }
     }
 
     @Override public void onBackPressed() {
         if (ambient.getVisibility() == View.VISIBLE) { hideAmbient(); return; }
-        if (hud.getState() != HudView.IDLE) { requestSeq++; voice.cancel(); voice.stopSpeaking(); setIdle(); showReply("Cancelled.", false); return; }
-        if (search.getText().length() > 0) search.setText("");
-        else goHome();
+        if (onboarding != null && onboarding.getVisibility() == View.VISIBLE) { finishOnboarding(); return; }
+        if (holo != HoloView.IDLE) {
+            requestSeq++;
+            voice.cancel();
+            voice.stopSpeaking();
+            setIdle();
+            hideOverlay();
+            return;
+        }
+        if (overlay.getVisibility() == View.VISIBLE) { hideOverlay(); return; }
+        if (current >= 0 && pages[current].onBack()) return;
+        View f = getCurrentFocus();
+        boolean inContent = f != null && isInside(f, content);
+        if (inContent) { tabs[current].requestFocus(); return; }
+        if (current != PAGE_HOME) { showPage(PAGE_HOME, false); tabs[PAGE_HOME].requestFocus(); }
+    }
+
+    private static boolean isInside(View v, View parent) {
+        while (v != null) {
+            if (v == parent) return true;
+            if (!(v.getParent() instanceof View)) return false;
+            v = (View) v.getParent();
+        }
+        return false;
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
@@ -289,21 +328,20 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             startTalk();
             return true;
         }
+        if (code == KeyEvent.KEYCODE_MENU) return true;   // handled on key-up
         return super.onKeyDown(code, e);
     }
 
     @Override public boolean onKeyUp(int code, KeyEvent e) {
-        if (code == KeyEvent.KEYCODE_MENU && grid.hasFocus()) {
-            int pos = grid.getSelectedItemPosition();
-            if (pos >= 0 && pos < shown.size()) { options(shown.get(pos)); return true; }
-        }
+        if (code == KeyEvent.KEYCODE_MENU && current >= 0 && pages[current].onKey(code, e)) return true;
         return super.onKeyUp(code, e);
     }
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(pkgReceiver); } catch (Exception ignored) { }
         if (phone != null) phone.stop();
-        ui.removeCallbacksAndMessages(null);   // timers, ticks, pending UI work
+        for (Page p : pages) p.release();
+        handler.removeCallbacksAndMessages(null);
         timers.clear();
         voice.release();
         io.shutdownNow();
@@ -311,20 +349,208 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         super.onDestroy();
     }
 
-    private final Runnable releaseVoice = new Runnable() {
-        @Override public void run() { if (!resumed) voice.release(); }
-    };
+    private final Runnable releaseVoice = () -> { if (!resumed) voice.release(); };
+
+    // ================================================================== shell UI
+
+    private View buildShell() {
+        FrameLayout root = new FrameLayout(this);
+        root.addView(new Backdrop(this, ui.accent, prefs.getInt("bg", 0)), new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout main = ui.col();
+        main.setPadding(ui.dp(Ui.MARGIN_H), ui.dp(Ui.MARGIN_V), ui.dp(Ui.MARGIN_H), 0);
+        root.addView(main, new FrameLayout.LayoutParams(-1, -1));
+
+        // ---- top bar: brand, tabs, status
+        LinearLayout top = ui.row();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(ui.glyph("jarvis", 26, ui.accent));
+        TextView brand = ui.light("AETHER", 18, Ui.TEXT);
+        brand.setLetterSpacing(0.35f);
+        top.addView(brand, ui.lpm(-2, -2, 10, 0, 22, 0));
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        Ui.noClip(tabScroll);
+        LinearLayout tabRow = ui.row();
+        tabRow.setPadding(0, ui.dp(6), ui.dp(6), ui.dp(6));
+        for (int i = 0; i < pages.length; i++) {
+            final int idx = i;
+            final TextView t = ui.medium(pages[i].title().toUpperCase(Locale.ROOT), 12, Ui.DIM);
+            t.setLetterSpacing(0.16f);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            Glyph g = new Glyph(pages[i].glyph(), Ui.DIM);
+            g.setBounds(0, 0, ui.dp(16), ui.dp(16));
+            t.setCompoundDrawables(g, null, null, null);
+            t.setCompoundDrawablePadding(ui.dp(8));
+            t.setPadding(ui.dp(14), ui.dp(8), ui.dp(16), ui.dp(8));
+            tabBgs[i] = new GradientDrawable();
+            tabBgs[i].setCornerRadius(ui.dp(30));
+            t.setBackground(tabBgs[i]);
+            t.setFocusable(true);
+            t.setClickable(true);
+            t.setOnFocusChangeListener((v, has) -> {
+                styleTab(idx);
+                if (has) handler.postDelayed(() -> { if (t.hasFocus()) showPage(idx, false); }, 180);
+            });
+            t.setOnClickListener(v -> showPage(idx, true));
+            tabs[i] = t;
+            tabRow.addView(t, ui.lpm(-2, -2, 0, 0, 6, 0));
+        }
+        tabScroll.addView(tabRow);
+        top.addView(tabScroll, new LinearLayout.LayoutParams(0, -2, 1f));
+        status = ui.text("", 12, Ui.DIM);
+        status.setLetterSpacing(0.08f);
+        top.addView(status, ui.lpm(-2, -2, 12, 0, 12, 0));
+        clockText = ui.light("", 22, Ui.TEXT);
+        top.addView(clockText);
+        main.addView(top, ui.lpm(-1, -2, 0, 0, 0, 6));
+
+        content = new FrameLayout(this);
+        Ui.noClip(content);
+        main.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        overlay = buildOverlay();
+        root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+
+        ambient = new FrameLayout(this);
+        ambient.setBackgroundColor(0xF5000000);
+        ambient.setVisibility(View.GONE);
+        LinearLayout ab = ui.col();
+        ab.setGravity(Gravity.CENTER_HORIZONTAL);
+        ambientClock = ui.light("", 110, 0xCCEAF6FF);
+        ambientClock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        ambientInfo = ui.text("", 16, Ui.alpha(ui.accent, 0x99));
+        ambientInfo.setLetterSpacing(0.25f);
+        ab.addView(ambientClock);
+        ab.addView(ambientInfo);
+        ambient.addView(ab, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        root.addView(ambient, new FrameLayout.LayoutParams(-1, -1));
+        return root;
+    }
+
+    private void styleTab(int i) {
+        TextView t = tabs[i];
+        if (t == null) return;
+        boolean sel = i == current, foc = t.hasFocus();
+        tabBgs[i].setColor(foc ? Ui.alpha(ui.accent, 0x40) : sel ? Ui.alpha(ui.accent, 0x18) : 0);
+        tabBgs[i].setStroke(foc || sel ? ui.dp(foc ? 2 : 1) : 0, foc ? ui.accent : Ui.alpha(ui.accent, 0x66));
+        int col = foc ? Ui.TEXT : sel ? ui.accent : Ui.DIM;
+        t.setTextColor(col);
+        Drawable d = t.getCompoundDrawables()[0];
+        if (d instanceof Glyph) ((Glyph) d).setColor(foc ? Ui.TEXT : sel ? ui.accent : Ui.DIM);
+    }
+
+    void showPage(final int i, boolean focus) {
+        if (i < 0 || i >= pages.length) return;
+        if (i != current) {
+            if (current >= 0) pages[current].onHide();
+            content.removeAllViews();
+            current = i;
+            View v = pages[i].view();
+            if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+            content.addView(v, new FrameLayout.LayoutParams(-1, -1));
+            if (ui.anim) { v.setAlpha(0f); v.animate().alpha(1f).setDuration(180).start(); }
+            pages[i].onShow();
+            pages[i].onTick(Page.TICK_MINUTE | Page.TICK_WEATHER | Page.TICK_STATS | Page.TICK_JARVIS);
+            for (int k = 0; k < tabs.length; k++) styleTab(k);
+            if (i == PAGE_HOME && !timers.isEmpty()) { handler.removeCallbacks(secondTick); handler.post(secondTick); }
+        }
+        if (focus) handler.post(() -> { if (!pages[i].focusContent()) tabs[i].requestFocus(); });
+    }
+
+    /** Rebuilds a page's views in place (after its options changed). */
+    void reshowPage(Page p) {
+        for (int i = 0; i < pages.length; i++) {
+            if (pages[i] == p && i == current) {
+                current = -1;
+                p.release();
+                showPage(i, true);
+            }
+        }
+    }
+
+    @Override public void openPage(int page) { handler.post(() -> showPage(page, true)); }
+
+    // ================================================================== Jarvis overlay
+
+    private FrameLayout buildOverlay() {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackgroundColor(0xB0000000);
+        f.setVisibility(View.GONE);
+        LinearLayout panel = ui.row();
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable pb = ui.gradient(0xF2081322, 0xF20A0614, 24);
+        pb.setStroke(ui.dp(1), Ui.alpha(ui.accent, 0x66));
+        panel.setBackground(pb);
+        panel.setPadding(ui.dp(10), ui.dp(10), ui.dp(28), ui.dp(16));
+        ovHolo = new HoloView(this);
+        ovHolo.setAccent(ui.accent);
+        ovHolo.setAnimate(ui.anim);
+        panel.addView(ovHolo, ui.lp(290, 300));
+        LinearLayout col = ui.col();
+        col.addView(ui.section(brain.name()));
+        ovYou = ui.text("", 15, Ui.alpha(ui.accent, 0xDD));
+        ovYou.setTypeface(Typeface.create("sans-serif-light", Typeface.ITALIC));
+        col.addView(ovYou, ui.lpm(-1, -2, 0, 8, 0, 6));
+        ovScroll = new ScrollView(this);
+        ovScroll.setVerticalScrollBarEnabled(false);
+        ovScroll.setFocusable(true);
+        ovReply = ui.light("", 21, Ui.TEXT);
+        ovReply.setLineSpacing(0, 1.18f);
+        ovScroll.addView(ovReply);
+        col.addView(ovScroll, new LinearLayout.LayoutParams(-1, ui.dp(170)));
+        ovSource = ui.text("", 11, Ui.FAINT);
+        col.addView(ovSource, ui.lpm(-1, -2, 0, 6, 0, 0));
+        TextView hint = ui.text("BACK to close  ·  more in the JARVIS tab", 11, Ui.GHOST);
+        hint.setLetterSpacing(0.1f);
+        col.addView(hint, ui.lpm(-1, -2, 0, 4, 0, 0));
+        panel.addView(col, ui.lpm(470, -2, 6, 0, 0, 0));
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        f.addView(panel, pl);
+        return f;
+    }
+
+    private void showOverlay() {
+        if (current == PAGE_JARVIS) return;
+        if (overlay.getVisibility() != View.VISIBLE) {
+            overlay.setVisibility(View.VISIBLE);
+            if (ui.anim) { overlay.setAlpha(0f); overlay.animate().alpha(1f).setDuration(200).start(); }
+        }
+        handler.removeCallbacks(autoHide);
+    }
+
+    private void hideOverlay() {
+        handler.removeCallbacks(autoHide);
+        overlay.setVisibility(View.GONE);
+    }
+
+    private final Runnable autoHide = () -> { if (holo == HoloView.IDLE) hideOverlay(); };
+
+    private void setHolo(int s) {
+        holo = s;
+        ovHolo.setState(s);
+        if (s == HoloView.LISTENING || s == HoloView.THINKING) showOverlay();
+        if (s == HoloView.IDLE && overlay.getVisibility() == View.VISIBLE) {
+            handler.removeCallbacks(autoHide);
+            handler.postDelayed(autoHide, 7000);
+        }
+        tickPages(Page.TICK_JARVIS);
+    }
+
+    int holoState() { return holo; }
 
     // ================================================================== voice flow
 
-    private void startTalk() {
+    void startTalk() {
         if (needMic()) { pendingTalk = true; requestMic(); return; }
         hideAmbient();
         voice.stopSpeaking();
         listenAfterSpeak = false;
         if (voice.canListen()) {
-            hud.setState(HudView.LISTENING);
-            youText.setText("Listening…");
+            ovYou.setText("Listening…");
+            ovReply.setText("");
+            ovSource.setText("");
+            setHolo(HoloView.LISTENING);
             voice.listen();
         } else {
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -333,7 +559,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             String lang = prefs.getString("lang", "auto");
             if (!"auto".equals(lang)) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
             try { startActivityForResult(i, REQ_SPEECH); }
-            catch (Exception ex) { showReply("This TV has no speech recognition. Use ASK to type, or install the Google app.", true); }
+            catch (Exception ex) { askTyped(); toast("This TV has no speech recognition — type instead."); }
         }
     }
 
@@ -345,67 +571,82 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         }
     }
 
-    @Override public void onListening() { hud.setState(HudView.LISTENING); }
-    @Override public void onLevel(float db) { hud.setLevel(db); }
-    @Override public void onPartial(String text) { youText.setText("“" + text + "”"); }
+    @Override public void onListening() { setHolo(HoloView.LISTENING); }
+    @Override public void onLevel(float db) { ovHolo.setLevel(db); }
+    @Override public void onPartial(String text) { ovYou.setText("“" + text + "”"); }
+
+    void askText(String q) { onHeard(q); }
 
     @Override public void onHeard(final String text) {
-        youText.setText("“" + text + "”");
-        hud.setState(HudView.THINKING);
-        replyText.setTextColor(AMBER);
-        replyText.setText("Processing…");
+        lastQuestion = text;
+        ovYou.setText("“" + text + "”");
+        ovReply.setTextColor(Ui.AMBER);
+        ovReply.setText("Thinking…");
+        ovSource.setText("");
+        setHolo(HoloView.THINKING);
         final int seq = ++requestSeq;
-        think.execute(new Runnable() {
-            @Override public void run() {
-                final Brain.Reply r = brain.handle(text);
-                ui.post(new Runnable() {
-                    @Override public void run() {
-                        if (seq != requestSeq || isFinishing()) return;
-                        respond(r.text);
-                        if (r.image != null) makeImage(r.image);
-                    }
-                });
-            }
+        think.execute(() -> {
+            final Brain.Reply r = brain.handle(text);
+            handler.post(() -> {
+                if (seq != requestSeq || isFinishing()) return;
+                if (r.text != null && !r.text.isEmpty()) {
+                    history.add(new Exchange(text, r.text, r.source));
+                    while (history.size() > 14) history.remove(0);
+                }
+                ovSource.setText(r.source == null ? "" : "Source: " + r.source);
+                respond(r.text);
+                if (r.image != null) makeImage(r.image);
+            });
         });
     }
 
     @Override public void onWake(String rest) {
         hideAmbient();
-        if (rest.isEmpty()) { listenAfterSpeak = true; youText.setText(""); respond("Yes, " + brain.title() + "?"); }
+        if (rest.isEmpty()) { listenAfterSpeak = true; ovYou.setText(""); respond("Yes, " + brain.title() + "?"); }
         else onHeard(rest);
     }
 
-    @Override public void onNothing() { youText.setText("Didn't catch that."); setIdle(); }
+    @Override public void onNothing() { ovYou.setText("Didn't catch that."); setIdle(); }
 
     @Override public void onSpoken() {
         if (listenAfterSpeak && resumed) {
             listenAfterSpeak = false;
-            hud.setState(HudView.LISTENING);
-            youText.setText("Listening…");
+            ovYou.setText("Listening…");
+            setHolo(HoloView.LISTENING);
             voice.listen();
             return;
         }
-        if (hud.getState() == HudView.SPEAKING) setIdle();
+        if (holo == HoloView.SPEAKING) setIdle();
     }
 
-    private void respond(String reply) {
+    void respond(String reply) {
         if (reply == null || reply.isEmpty()) { setIdle(); return; }
-        showReply(reply, false);
-        hud.setState(HudView.SPEAKING);
+        lastReply = reply;
+        ovReply.setTextColor(Ui.TEXT);
+        ovReply.setText(reply);
+        ovScroll.scrollTo(0, 0);
+        showOverlay();
+        setHolo(HoloView.SPEAKING);
         voice.speak(reply);
     }
 
-    private void showReply(String s, boolean error) {
-        replyText.setTextColor(error ? RED : TEXT);
-        replyText.setText(s);
-        if (animations) { replyText.setAlpha(0f); replyText.animate().alpha(1f).setDuration(200).start(); }
+    /** Speaks without opening the overlay (greeting). */
+    private void speakOnly(String s) {
+        lastReply = s;
+        holo = HoloView.SPEAKING;
+        tickPages(Page.TICK_JARVIS);
+        voice.speak(s);
     }
 
-    private void setIdle() { hud.setState(HudView.IDLE); applyWake(); }
+    void clearConversation() {
+        history.clear();
+        think.execute(brain::forget);
+    }
+
+    private void setIdle() { setHolo(HoloView.IDLE); applyWake(); }
 
     private void applyWake() {
-        boolean want = prefs.getBoolean("wake", false) && resumed && !needMic() && voice.canListen()
-                && hud.getState() == HudView.IDLE;
+        boolean want = prefs.getBoolean("wake", false) && resumed && !needMic() && voice.canListen() && holo == HoloView.IDLE;
         if (want) voice.listenPassive(); else if (!voice.isActive()) voice.stopPassive();
     }
 
@@ -418,66 +659,83 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (req == REQ_STORAGE) {
+            if (storageCallback != null && hasStorage()) { Runnable r = storageCallback; storageCallback = null; r.run(); }
+            else if (!hasStorage()) storageHelp();
+            return;
+        }
         if (req != REQ_MIC) return;
         boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
         if (ok && pendingTalk) startTalk();
-        else if (!ok) showReply("Microphone permission is needed for voice. You can still type with ASK.", true);
+        else if (!ok) toast("Microphone permission is needed for voice. You can still type with ASK.");
         pendingTalk = false;
         applyWake();
     }
 
     // ================================================================== AI image
 
-    private void makeImage(final String prompt) {
-        hud.setState(HudView.THINKING);
-        replyText.setTextColor(AMBER);
-        replyText.setText("Creating image… (about 10–30 seconds)");
+    void makeImage(final String prompt) {
+        ovYou.setText("“" + prompt + "”");
+        ovReply.setTextColor(Ui.AMBER);
+        ovReply.setText("Creating the image… (10–60 seconds)");
+        setHolo(HoloView.THINKING);
         final int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.75f);
         final int seq = requestSeq;
-        think.execute(new Runnable() {
-            @Override public void run() {
-                try {
-                    final Bitmap b = ai.image(prompt, max);
-                    ui.post(new Runnable() {
-                        @Override public void run() {
-                            if (seq != requestSeq || isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) { b.recycle(); return; }
-                            showImage(b, prompt);
-                        }
-                    });
-                } catch (final Ai.AiException e) {
-                    ui.post(new Runnable() { @Override public void run() { if (seq == requestSeq) respond(e.getMessage()); } });
-                }
+        think.execute(() -> {
+            try {
+                final Bitmap b = ai.image(prompt, max);
+                handler.post(() -> {
+                    if (seq != requestSeq || isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) { b.recycle(); return; }
+                    showImage(b, prompt);
+                });
+            } catch (final Ai.AiException e) {
+                handler.post(() -> { if (seq == requestSeq) respond(e.getMessage()); });
             }
         });
     }
 
     private void showImage(final Bitmap b, String prompt) {
         setIdle();
-        showReply("Here is your image.", false);
+        hideOverlay();
         final ImageView iv = new ImageView(this);
         iv.setImageBitmap(b);
         iv.setAdjustViewBounds(true);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        AlertDialog d = new AlertDialog.Builder(this, R.style.AetherDialog)
+        AlertDialog d = dialog()
                 .setTitle(prompt.length() > 60 ? prompt.substring(0, 60) + "…" : prompt)
                 .setView(iv)
                 .setPositiveButton("Close", null)
+                .setNeutralButton("Save to Pictures", (x, w) -> saveImage(b, prompt))
                 .create();
-        d.setOnDismissListener(di -> { iv.setImageDrawable(null); b.recycle(); });
+        d.setOnDismissListener(di -> handler.postDelayed(() -> { iv.setImageDrawable(null); if (!b.isRecycled()) b.recycle(); }, 1500));
         d.show();
+        lastReply = "Here is your image.";
+        tickPages(Page.TICK_JARVIS);
+    }
+
+    private void saveImage(final Bitmap b, String prompt) {
+        if (!hasStorage()) { requestStorage(() -> toast("Access allowed — create the image again to save it.")); return; }
+        final File dir = new File(Environment.getExternalStorageDirectory(), "Pictures/Aether");
+        final String name = prompt.replaceAll("[^A-Za-z0-9 ]", "").trim().replace(' ', '_');
+        io.execute(() -> {
+            try {
+                dir.mkdirs();
+                File f = FileOps.unique(dir, (name.isEmpty() ? "image" : name.substring(0, Math.min(40, name.length()))) + ".jpg");
+                try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 92, o); }
+                handler.post(() -> toast("Saved to Pictures/Aether"));
+            } catch (Exception e) {
+                handler.post(() -> toast("Couldn't save the image"));
+            }
+        });
     }
 
     // ================================================================== Brain.Host
 
     @Override public List<App> apps() { return appsSnap; }
 
-    @Override public void launch(final App a) {
-        ui.post(new Runnable() { @Override public void run() { launchApp(a, hud); } });
-    }
+    @Override public void launch(final App a) { handler.post(() -> launchApp(a, null)); }
 
-    @Override public void open(final Intent i) {
-        ui.post(new Runnable() { @Override public void run() { openIntent(i); } });
-    }
+    @Override public void open(final Intent i) { handler.post(() -> openIntent(i)); }
 
     @Override public Context context() { return getApplicationContext(); }
 
@@ -485,6 +743,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         StringBuilder sb = new StringBuilder("All systems nominal. ");
         if (appRamMb > 0) sb.append("I'm using ").append(appRamMb).append(" megabytes of memory. ");
         if (memUsed >= 0) sb.append("TV memory is ").append(Math.round(memUsed * 100)).append(" percent used. ");
+        if (stoUsed >= 0) sb.append("Storage is ").append(Math.round(stoUsed * 100)).append(" percent full. ");
         sb.append("Network: ").append(netName().toLowerCase(Locale.ROOT)).append(". ");
         sb.append(ai.ready() ? "AI core online with " + ai.spokenName() + ". " : "AI core offline. ");
         sb.append(brain.homeSummary());
@@ -492,317 +751,709 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     @Override public String weatherReport() {
-        if (!weather.configured()) return "Add your city in Setup and I'll tell you the weather.";
-        if (weather.report.isEmpty() || weather.stale()) weather.refresh();
+        if (!weather.configured()) { handler.post(this::askCity); return "Tell me your city and I'll show the weather."; }
+        if (weather.report.isEmpty() || weather.stale()) { weather.refresh(); handler.post(() -> tickPages(Page.TICK_WEATHER)); }
         String r = weather.report;
         return r.isEmpty() ? "The weather service isn't responding right now." : r;
     }
 
+    @Override public String weatherDay(int offset) {
+        if (!weather.configured()) { handler.post(this::askCity); return "Tell me your city and I'll show the forecast."; }
+        if (weather.dName == null || weather.stale()) weather.refresh();
+        String r = weather.day(offset);
+        return r == null ? "The forecast isn't available right now." : r;
+    }
+
     @Override public void schedule(final long ms, final String what) {
-        ui.post(new Runnable() {
-            @Override public void run() {
-                final Runnable[] holder = new Runnable[1];
-                holder[0] = new Runnable() {
-                    @Override public void run() {
-                        timers.remove(holder[0]);
-                        String msg = what.isEmpty() ? "Time's up, " + brain.title() + "." : "Reminder, " + brain.title() + ": " + what + ".";
-                        Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
-                        if (resumed) showReply(msg, false);
-                        voice.speak(msg);
-                        updateFooter();
-                    }
-                };
-                timers.add(holder[0]);
-                ui.postDelayed(holder[0], ms);
-                updateFooter();
-            }
+        handler.post(() -> {
+            final TimerItem t = new TimerItem(System.currentTimeMillis() + ms, what);
+            t.run = () -> {
+                timers.remove(t);
+                String msg = what.isEmpty() ? "Time's up, " + brain.title() + "." : "Reminder, " + brain.title() + ": " + what + ".";
+                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                if (resumed) respond(msg); else voice.speak(msg);
+                tickPages(Page.TICK_SECOND);
+            };
+            timers.add(t);
+            handler.postDelayed(t.run, ms);
+            handler.removeCallbacks(secondTick);
+            handler.post(secondTick);
         });
     }
 
     @Override public int cancelTimers() {
         final int n = timers.size();
-        ui.post(new Runnable() {
-            @Override public void run() {
-                for (Runnable r : timers) ui.removeCallbacks(r);
-                timers.clear();
-                updateFooter();
-            }
+        handler.post(() -> {
+            for (TimerItem t : timers) handler.removeCallbacks(t.run);
+            timers.clear();
+            tickPages(Page.TICK_SECOND);
         });
         return n;
     }
 
-    @Override public void modeChanged(final int mode) {
-        ui.post(new Runnable() {
-            @Override public void run() { modeChip.setText(("Mode: " + Brain.MODES[mode]).toUpperCase(Locale.ROOT)); }
+    @Override public void modeChanged(final int mode) { handler.post(() -> tickPages(Page.TICK_JARVIS)); }
+
+    @Override public void ambient() { handler.post(showAmbient); }
+
+    @Override public void openBrowser(final String q) {
+        handler.post(() -> {
+            Intent i = new Intent(this, BrowserActivity.class).putExtra("accent", prefs.getInt("accent", 0));
+            if (q != null) i.putExtra("url", q);
+            try { startActivity(i); } catch (Exception e) { toast("The browser couldn't start"); }
         });
     }
 
-    @Override public void ambient() { ui.post(showAmbient); }
-
-    // ================================================================== UI
-
-    private View buildUi() {
-        FrameLayout root = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF0A1626, 0xFF04050B, 0xFF0B0716});
-        root.setBackground(bg);
-
-        LinearLayout main = new LinearLayout(this);
-        main.setOrientation(LinearLayout.VERTICAL);
-        main.setPadding(dp(48), dp(22), dp(48), dp(14));
-        noClip(main);
-        root.addView(main, new FrameLayout.LayoutParams(-1, -1));
-
-        // ---- top: HUD + assistant panel
-        LinearLayout top = new LinearLayout(this);
-        noClip(top);
-        hud = new HudView(this);
-        top.addView(hud, new LinearLayout.LayoutParams(dp(196), dp(196)));
-
-        LinearLayout right = new LinearLayout(this);
-        right.setOrientation(LinearLayout.VERTICAL);
-        noClip(right);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, -2, 1f);
-        rlp.leftMargin = dp(26);
-        top.addView(right, rlp);
-
-        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
-        chipScroll.setHorizontalScrollBarEnabled(false);
-        chipScroll.setClipToPadding(false);
-        chipScroll.setPadding(0, dp(4), 0, dp(4));
-        LinearLayout chips = new LinearLayout(this);
-        noClip(chips);
-        chipScroll.addView(chips);
-        talkChip = chip("●  Talk", true, v -> startTalk());
-        chips.addView(talkChip);
-        chips.addView(chip("Ask", false, v -> askTyped()));
-        chips.addView(chip("Image", false, v -> askImage()));
-        modeChip = chip("Mode: " + Brain.MODES[brain.mode()], false, v -> pickMode());
-        chips.addView(modeChip);
-        chips.addView(chip("Phone", false, v -> withPin(this::openPhoneSetup)));
-        chips.addView(chip("Setup", false, v -> withPin(this::showSetup)));
-        chips.addView(chip("Wi-Fi", false, v -> openIntent(new Intent(Settings.ACTION_WIFI_SETTINGS))));
-        chips.addView(chip("Settings", false, v -> openIntent(new Intent(Settings.ACTION_SETTINGS))));
-        right.addView(chipScroll);
-
-        info = text(12, DIM);
-        info.setTypeface(Typeface.MONOSPACE);
-        info.setSingleLine(true);
-        info.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, -2);
-        il.topMargin = dp(10);
-        right.addView(info, il);
-
-        youText = text(14, FAINT);
-        youText.setTypeface(Typeface.create("sans-serif-light", Typeface.ITALIC));
-        youText.setSingleLine(true);
-        youText.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams yl = new LinearLayout.LayoutParams(-1, -2);
-        yl.topMargin = dp(12);
-        right.addView(youText, yl);
-
-        replyText = text(18, TEXT);
-        replyText.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        replyText.setMaxLines(4);
-        replyText.setEllipsize(TextUtils.TruncateAt.END);
-        replyText.setText("Press TALK or the remote's mic button. Hindi, English or Hinglish.");
-        right.addView(replyText, new LinearLayout.LayoutParams(-1, -2));
-        main.addView(top);
-
-        // ---- search
-        search = new EditText(this);
-        search.setSingleLine(true);
-        search.setHint("Search apps");
-        search.setHintTextColor(FAINT);
-        search.setTextColor(TEXT);
-        search.setTextSize(14);
-        search.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        search.setPadding(dp(20), dp(9), dp(20), dp(9));
-        final GradientDrawable sbg = pill(0x12FFFFFF, STROKE);
-        search.setBackground(sbg);
-        search.setOnFocusChangeListener((v, has) -> sbg.setStroke(dp(has ? 2 : 1), has ? ACCENT : STROKE));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable s) { rebuildShown(); }
-        });
-        search.setOnEditorActionListener((v, id, e) -> {
-            if (!shown.isEmpty()) { launchApp(shown.get(0), search); return true; }
-            return false;
-        });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(380), -2);
-        slp.topMargin = dp(8);
-        main.addView(search, slp);
-
-        // ---- app grid (recycling)
-        grid = new GridView(this);
-        grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(dp(TILE_W));
-        grid.setStretchMode(GridView.STRETCH_SPACING_UNIFORM);
-        grid.setHorizontalSpacing(dp(14));
-        grid.setVerticalSpacing(dp(16));
-        grid.setPadding(dp(12), dp(16), dp(12), dp(16));
-        grid.setClipToPadding(false);
-        grid.setClipChildren(false);
-        grid.setSelector(new ColorDrawable(0));
-        grid.setVerticalScrollBarEnabled(false);
-        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        adapter = new Tiles();
-        grid.setAdapter(adapter);
-        grid.setOnItemClickListener((p, v, pos, id) -> launchApp(shown.get(pos), v));
-        grid.setOnItemLongClickListener((p, v, pos, id) -> { options(shown.get(pos)); return true; });
-        grid.setOnKeyListener((v, code, e) -> {
-            if (code == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP) {
-                int pos = grid.getSelectedItemPosition();
-                if (pos >= 0 && pos < shown.size()) { options(shown.get(pos)); return true; }
-            }
-            grid.post(highlightRefresher);   // keep the focus ring on the real selection
-            return false;
-        });
-        grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { refreshHighlight(); }
-            @Override public void onNothingSelected(AdapterView<?> p) { refreshHighlight(); }
-        });
-        grid.setOnFocusChangeListener((v, has) -> refreshHighlight());
-        grid.setOnScrollListener(new AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(AbsListView view, int state) { refreshHighlight(); }
-            @Override public void onScroll(AbsListView view, int first, int visible, int total) { }
-        });
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        glp.topMargin = dp(2);
-        main.addView(grid, glp);
-
-        footer = text(10, FAINT);
-        footer.setLetterSpacing(0.12f);
-        footer.setSingleLine(true);
-        main.addView(footer);
-
-        // ---- ambient screensaver overlay
-        ambient = new FrameLayout(this);
-        ambient.setBackgroundColor(0xF5000000);
-        ambient.setVisibility(View.GONE);
-        LinearLayout ab = new LinearLayout(this);
-        ab.setOrientation(LinearLayout.VERTICAL);
-        ab.setGravity(Gravity.CENTER_HORIZONTAL);
-        ambientClock = text(110, 0xCCE8F6FF);
-        ambientClock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
-        ambientInfo = text(16, 0x8800E5FF);
-        ambientInfo.setLetterSpacing(0.25f);
-        ab.addView(ambientClock);
-        ab.addView(ambientInfo);
-        ambient.addView(ab, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        root.addView(ambient, new FrameLayout.LayoutParams(-1, -1));
-        return root;
-    }
-
-    private final class Tiles extends BaseAdapter {
-        @Override public int getCount() { return shown.size(); }
-        @Override public Object getItem(int i) { return shown.get(i); }
-        @Override public long getItemId(int i) { return i; }
-
-        @Override public View getView(int pos, View convert, ViewGroup parent) {
-            Holder h;
-            View v = convert;
-            if (v == null) {
-                LinearLayout t = new LinearLayout(MainActivity.this);
-                t.setOrientation(LinearLayout.VERTICAL);
-                t.setLayoutParams(new AbsListView.LayoutParams(dp(TILE_W), -2));
-                FrameLayout card = new FrameLayout(MainActivity.this);
-                h = new Holder();
-                h.bg = new GradientDrawable();
-                h.bg.setCornerRadius(dp(12));
-                card.setBackground(h.bg);
-                h.ring = new GradientDrawable();          // drawn ON TOP of the banner
-                h.ring.setCornerRadius(dp(12));
-                h.ring.setColor(0);
-                card.setForeground(h.ring);
-                card.setClipToOutline(true);
-                h.image = new ImageView(MainActivity.this);
-                card.addView(h.image, new FrameLayout.LayoutParams(-1, -1));
-                t.addView(card, new LinearLayout.LayoutParams(dp(TILE_W), dp(TILE_H)));
-                h.label = text(12, DIM);
-                h.label.setSingleLine(true);
-                h.label.setEllipsize(TextUtils.TruncateAt.END);
-                h.label.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(TILE_W), -2);
-                lp.topMargin = dp(6);
-                t.addView(h.label, lp);
-                t.setTag(h);
-                v = t;
-            } else {
-                h = (Holder) v.getTag();
-            }
-            App a = shown.get(pos);
-            boolean pinned = pins.contains(a.key());
-            h.label.setText(pinned ? "★ " + a.label : a.label);
-            boolean sel = grid.hasFocus() && pos == grid.getSelectedItemPosition();
-            h.lit = sel;
-            styleTile(v, h, sel, false);
-            if (h.app != a) { h.app = a; bindIcon(a, h); }
-            return v;
+    @Override public String storeGet(String name) {
+        final StorePage.Item it = StorePage.find(name);
+        if (it != null) {
+            final App inst = installedPkg(it);
+            if (inst != null) { launch(inst); return it.name + " is already installed — opening it."; }
+            handler.post(() -> getApp(it));
+            return "Opening " + it.name + " in the Play Store. Press Install there.";
         }
+        handler.post(() -> openAny(new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(name) + "&c=apps")),
+                new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=" + Uri.encode(name) + "&c=apps"))));
+        return "Searching the Play Store for " + name + ".";
     }
 
-    private final Runnable highlightRefresher = new Runnable() {
-        @Override public void run() { refreshHighlight(); }
+    @Override public boolean openSetting(String key) {
+        final Intent[] chain;
+        String k = key.toLowerCase(Locale.ROOT);
+        if (k.contains("wifi") || k.contains("wi-fi") || k.contains("network")) chain = new Intent[]{new Intent(Settings.ACTION_WIFI_SETTINGS), new Intent(Settings.ACTION_WIRELESS_SETTINGS)};
+        else if (k.contains("bluetooth")) chain = new Intent[]{new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)};
+        else if (k.contains("display") || k.contains("picture")) chain = new Intent[]{new Intent(Settings.ACTION_DISPLAY_SETTINGS)};
+        else if (k.contains("sound") || k.contains("audio")) chain = new Intent[]{new Intent(Settings.ACTION_SOUND_SETTINGS), new Intent(Settings.ACTION_DISPLAY_SETTINGS)};
+        else if (k.contains("date") || k.contains("time")) chain = new Intent[]{new Intent(Settings.ACTION_DATE_SETTINGS)};
+        else if (k.contains("language")) chain = new Intent[]{new Intent(Settings.ACTION_LOCALE_SETTINGS)};
+        else if (k.contains("keyboard")) chain = new Intent[]{new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)};
+        else if (k.contains("accessib")) chain = new Intent[]{new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)};
+        else if (k.contains("storage")) chain = new Intent[]{new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)};
+        else if (k.startsWith("app")) chain = new Intent[]{new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS), new Intent(Settings.ACTION_APPLICATION_SETTINGS)};
+        else if (k.contains("developer")) chain = new Intent[]{new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)};
+        else if (k.contains("update")) chain = new Intent[]{new Intent("android.settings.SYSTEM_UPDATE_SETTINGS"), new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)};
+        else if (k.contains("about")) chain = new Intent[]{new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)};
+        else if (k.contains("account")) chain = new Intent[]{new Intent(Settings.ACTION_SYNC_SETTINGS)};
+        else if (k.contains("saver")) chain = new Intent[]{new Intent("android.settings.DREAM_SETTINGS")};
+        else if (k.contains("security")) chain = new Intent[]{new Intent(Settings.ACTION_SECURITY_SETTINGS)};
+        else if (k.contains("privacy")) chain = new Intent[]{new Intent(Settings.ACTION_PRIVACY_SETTINGS)};
+        else if (k.contains("cast")) { castHelp(); return true; }
+        else if (k.contains("input") || k.contains("hdmi")) chain = new Intent[]{new Intent("android.settings.TV_INPUT_SETTINGS")};
+        else return false;
+        handler.post(() -> { if (!openAny(chain)) openAny(new Intent(Settings.ACTION_SETTINGS)); });
+        return true;
+    }
+
+    @Override public void castHelp() { handler.post(this::showCastHelp); }
+
+    @Override public void signIn() { handler.post(this::signInGoogle); }
+
+    // ================================================================== ticks
+
+    void tickPages(int what) {
+        if (current >= 0) pages[current].onTick(what);
+        if (what == Page.TICK_JARVIS && current != PAGE_JARVIS && pages[PAGE_JARVIS].view != null) pages[PAGE_JARVIS].onTick(what);
+    }
+
+    void tickHome() { if (current == PAGE_HOME) pages[PAGE_HOME].onTick(0xFFFF); }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            String p = DateFormat.is24HourFormat(MainActivity.this) ? "HH:mm" : "h:mm";
+            clockText.setText(new SimpleDateFormat(p, Locale.getDefault()).format(new Date()));
+            updateStatus();
+            tickPages(Page.TICK_MINUTE);
+            if (ambient.getVisibility() == View.VISIBLE) updateAmbient();
+            if (weather.configured() && weather.stale()) refreshWeather();
+            handler.postDelayed(this, 60_000 - (System.currentTimeMillis() % 60_000) + 50);
+        }
     };
 
-    /** Lights exactly the tile the grid really has selected (and only while the grid has focus). */
-    private void refreshHighlight() {
-        int sel = grid.hasFocus() ? grid.getSelectedItemPosition() : -1;
-        int first = grid.getFirstVisiblePosition();
-        for (int i = 0; i < grid.getChildCount(); i++) {
-            View c = grid.getChildAt(i);
-            Object t = c.getTag();
-            if (!(t instanceof Holder)) continue;
-            Holder h = (Holder) t;
-            boolean on = first + i == sel;
-            if (h.lit != on) { h.lit = on; styleTile(c, h, on, animations); }
+    private final Runnable secondTick = new Runnable() {
+        @Override public void run() {
+            if (timers.isEmpty() || !resumed) return;
+            if (current == PAGE_HOME) pages[PAGE_HOME].onTick(Page.TICK_SECOND);
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    private final Runnable statsTick = new Runnable() {
+        @Override public void run() {
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                memUsed = mi.totalMem > 0 ? 1f - (float) mi.availMem / mi.totalMem : -1;
+                long[] sp = FileOps.space(Environment.getDataDirectory());
+                stoUsed = sp[0] > 0 ? 1f - (float) sp[1] / sp[0] : -1;
+            } catch (Exception ignored) { }
+            io.execute(() -> {
+                Debug.MemoryInfo dm = new Debug.MemoryInfo();
+                Debug.getMemoryInfo(dm);
+                appRamMb = Math.round(dm.getTotalPss() / 1024f);
+                handler.post(() -> tickPages(Page.TICK_STATS));
+            });
+            updateStatus();
+            handler.postDelayed(this, 10_000);
+        }
+    };
+
+    private void updateStatus() {
+        StringBuilder sb = new StringBuilder();
+        if (weather.code >= 0) sb.append(weather.temp).append("° ").append(weather.place.toUpperCase(Locale.ROOT)).append("   ");
+        sb.append(netName());
+        status.setText(sb);
+    }
+
+    void refreshWeather() {
+        io.execute(() -> { weather.refresh(); handler.post(() -> { updateStatus(); tickPages(Page.TICK_WEATHER); }); });
+    }
+
+    @SuppressWarnings("deprecation")
+    String netName() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            if (ni == null || !ni.isConnected()) return "OFFLINE";
+            if (ni.getType() == ConnectivityManager.TYPE_ETHERNET) return "ETHERNET";
+            if (ni.getType() == ConnectivityManager.TYPE_WIFI) return "WI-FI";
+            return ni.getTypeName().toUpperCase(Locale.ROOT);
+        } catch (Exception e) {
+            return "NETWORK";
         }
     }
 
-    private void styleTile(View v, Holder h, boolean on, boolean animate) {
-        h.bg.setColor(on ? CARD_ON : CARD);
-        h.ring.setStroke(dp(on ? 3 : 1), on ? ACCENT : STROKE);
-        h.label.setTextColor(on ? TEXT : DIM);
-        float s = on ? 1.08f : 1f;
-        if (animate) v.animate().scaleX(s).scaleY(s).setDuration(110).start();
-        else { v.animate().cancel(); v.setScaleX(s); v.setScaleY(s); }
+    // ================================================================== ambient (screensaver)
+
+    private final Runnable showAmbient = new Runnable() {
+        @Override public void run() {
+            if (!resumed || holo != HoloView.IDLE) return;
+            if (!hasWindowFocus()) { bumpAmbient(); return; }
+            updateAmbient();
+            ambient.setAlpha(0f);
+            ambient.setVisibility(View.VISIBLE);
+            ambient.animate().alpha(1f).setDuration(600).start();
+        }
+    };
+
+    private void bumpAmbient() {
+        handler.removeCallbacks(showAmbient);
+        if (resumed && prefs.getBoolean("saver", true)) handler.postDelayed(showAmbient, AMBIENT_MS);
     }
 
-    private TextView chip(String label, boolean primary, View.OnClickListener click) {
-        final TextView c = text(12, primary ? TEXT : DIM);
-        c.setText(label.toUpperCase(Locale.ROOT));
-        c.setLetterSpacing(0.18f);
-        c.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        c.setPadding(dp(16), dp(9), dp(16), dp(9));
-        c.setFocusable(true);
-        c.setClickable(true);
-        final int rest = primary ? 0x2200E5FF : 0x12FFFFFF;
-        final int restStroke = primary ? 0x8800E5FF : STROKE;
-        final GradientDrawable bg = pill(rest, restStroke);
-        c.setBackground(bg);
-        c.setOnClickListener(click);
-        c.setOnFocusChangeListener((v, has) -> {
-            bg.setColor(has ? 0x3300E5FF : rest);
-            bg.setStroke(dp(has ? 2 : 1), has ? ACCENT : restStroke);
-            c.setTextColor(has || primary ? TEXT : DIM);
-            float s = has ? 1.06f : 1f;
-            if (animations) v.animate().scaleX(s).scaleY(s).setDuration(110).start(); else { v.setScaleX(s); v.setScaleY(s); }
+    private void hideAmbient() {
+        if (ambient.getVisibility() == View.VISIBLE) ambient.setVisibility(View.GONE);
+        bumpAmbient();
+    }
+
+    private void updateAmbient() {
+        String p = DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm";
+        ambientClock.setText(new SimpleDateFormat(p, Locale.getDefault()).format(new Date()));
+        String d = new SimpleDateFormat("EEEE  d MMMM", Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault());
+        ambientInfo.setText(weather.shortText.isEmpty() ? d : d + "   ·   " + weather.shortText);
+    }
+
+    // ================================================================== app tiles & icons
+
+    /** App card for Home rows: banner (or icon on a glass card) + name. */
+    View appTile(final App a) {
+        LinearLayout t = ui.col();
+        FrameLayout card = new FrameLayout(this);
+        GradientDrawable bg = ui.solid(Ui.GLASS, 12);
+        GradientDrawable ring = ui.ring(12);
+        card.setBackground(bg);
+        card.setForeground(ring);
+        card.setClipToOutline(true);
+        ImageView iv = new ImageView(this);
+        card.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        t.addView(card, ui.lp(AppsPage.TILE_W, AppsPage.TILE_H));
+        final TextView lb = ui.text(a.label, 12, Ui.DIM);
+        Ui.oneLine(lb);
+        lb.setGravity(Gravity.CENTER);
+        t.addView(lb, ui.lpm(AppsPage.TILE_W, -2, 0, 6, 0, 0));
+        bindIcon(a, iv);
+        ui.card(t, bg, ring, 1.08f, (v, has) -> lb.setTextColor(has ? Ui.TEXT : Ui.DIM));
+        t.setOnClickListener(v -> launchApp(a, v));
+        t.setOnLongClickListener(v -> { appOptions(a); return true; });
+        t.setOnKeyListener((v, code, e) -> {
+            if (code == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP) { appOptions(a); return true; }
+            return false;
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.rightMargin = dp(9);
-        c.setLayoutParams(lp);
-        return c;
+        return t;
+    }
+
+    LinearLayout.LayoutParams tileParams() { return ui.lpm(-2, -2, 0, 0, Ui.GAP, 0); }
+
+    /** Loads (from cache or in the background) the banner/icon into an ImageView. */
+    void bindIcon(final App a, final ImageView iv) {
+        iv.setTag(a);
+        Icon cached = icons.get(a.key());
+        if (cached != null) { applyIcon(iv, cached, false); return; }
+        iv.setImageDrawable(null);
+        io.execute(() -> {
+            if (iv.getTag() != a) return;
+            final Icon ic = loadIcon(a);
+            if (ic == null) return;
+            icons.put(a.key(), ic);
+            handler.post(() -> { if (iv.getTag() == a) applyIcon(iv, ic, ui.anim); });
+        });
+    }
+
+    void bindSmallIcon(App a, ImageView iv) {
+        try { iv.setImageDrawable(getPackageManager().getApplicationIcon(a.pkg)); } catch (Exception ignored) { }
+    }
+
+    private void applyIcon(ImageView iv, Icon ic, boolean fade) {
+        iv.setScaleType(ic.banner ? ImageView.ScaleType.FIT_XY : ImageView.ScaleType.CENTER);
+        iv.setImageBitmap(ic.bmp);
+        if (fade) { iv.setAlpha(0f); iv.animate().alpha(1f).setDuration(140).start(); } else iv.setAlpha(1f);
+    }
+
+    int dp(float v) { return Math.round(v * den); }
+
+    // ================================================================== apps
+
+    App byKey(String k) { return byKey.get(k); }
+
+    App installedPkg(StorePage.Item it) {
+        for (String p : it.pkgs) for (App a : apps) if (a.pkg.equals(p)) return a;
+        return null;
+    }
+
+    private void setAppsQuiet(List<App> list) {
+        apps.clear();
+        apps.addAll(list);
+        appsSnap = Collections.unmodifiableList(new ArrayList<>(list));
+        byKey.clear();
+        for (App a : apps) byKey.put(a.key(), a);
+    }
+
+    private void setApps(List<App> list) {
+        setAppsQuiet(list);
+        appsChanged();
+    }
+
+    void appsChanged() {
+        for (Page p : pages) if (p.view != null) p.onAppsChanged();
+    }
+
+    /** Visible apps (no hidden ones), A-Z or by most used. */
+    List<App> sortedApps(boolean pinnedFirst) {
+        List<App> out = new ArrayList<>();
+        if (pinnedFirst) for (String k : pins) { App a = byKey.get(k); if (a != null && !hidden.contains(k)) out.add(a); }
+        List<App> rest = new ArrayList<>();
+        for (App a : apps) if (!hidden.contains(a.key()) && !(pinnedFirst && pins.contains(a.key()))) rest.add(a);
+        if (prefs.getBoolean("most_used", false)) Collections.sort(rest, (x, y) -> Integer.compare(count(y), count(x)));
+        out.addAll(rest);
+        return out;
+    }
+
+    private int count(App a) { Integer c = uses.get(a.pkg); return c == null ? 0 : c; }
+
+    private void refreshApps(final boolean force) {
+        io.execute(() -> {
+            final List<App> fresh = queryApps();
+            final String sig = signature(fresh);
+            handler.post(() -> { if (force || !sig.equals(signature(apps))) setApps(fresh); });
+            writeCache(fresh);
+        });
+    }
+
+    // ================================================================== actions
+
+    void launchApp(App a, View from) {
+        Integer c = uses.get(a.pkg);
+        uses.put(a.pkg, c == null ? 1 : c + 1);
+        saveSets();
+        Intent i = new Intent(Intent.ACTION_MAIN);
+        i.addCategory(a.tv ? Intent.CATEGORY_LEANBACK_LAUNCHER : Intent.CATEGORY_LAUNCHER);
+        i.setComponent(a.cn());
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        Bundle opts = from != null && from.getWidth() > 0
+                ? ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle() : null;
+        try {
+            startActivity(i, opts);
+        } catch (Exception e) {
+            Intent fb = getPackageManager().getLeanbackLaunchIntentForPackage(a.pkg);
+            if (fb == null) fb = getPackageManager().getLaunchIntentForPackage(a.pkg);
+            if (fb == null || !openIntent(fb)) toast("Can't open " + a.label);
+        }
+    }
+
+    boolean openIntent(Intent i) {
+        try {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Tries each intent in turn (TV brands differ); tells the user if none works. */
+    boolean openAny(Intent... intents) {
+        for (Intent i : intents) if (openIntent(i)) return true;
+        toast("Not available on this TV");
+        return false;
+    }
+
+    void appOptions(final App a) {
+        final boolean pinned = pins.contains(a.key());
+        final List<String> items = new ArrayList<>();
+        items.add("Open");
+        items.add(pinned ? "Remove from Favourites" : "Add to Favourites");
+        if (pinned) { items.add("Move left"); items.add("Move right"); }
+        items.add("Hide app");
+        items.add("App info");
+        items.add("Uninstall");
+        dialog().setTitle(a.label).setItems(items.toArray(new String[0]), (dlg, which) -> {
+            switch (items.get(which)) {
+                case "Open": launchApp(a, null); break;
+                case "Add to Favourites": pins.add(a.key()); saveSets(); appsChanged(); toast(a.label + " added to Favourites"); break;
+                case "Remove from Favourites": pins.remove(a.key()); saveSets(); appsChanged(); break;
+                case "Move left": movePin(a.key(), -1); break;
+                case "Move right": movePin(a.key(), 1); break;
+                case "Hide app": hidden.add(a.key()); pins.remove(a.key()); saveSets(); appsChanged(); toast(a.label + " hidden. Show it again in Settings → Hidden apps."); break;
+                case "App info": openAny(SettingsPage.appDetails(a.pkg)); break;
+                case "Uninstall": openAny(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg))); break;
+            }
+        }).show();
+    }
+
+    private void movePin(String key, int dir) {
+        List<String> l = new ArrayList<>(pins);
+        int i = l.indexOf(key), j = i + dir;
+        if (i < 0 || j < 0 || j >= l.size()) return;
+        Collections.swap(l, i, j);
+        pins.clear();
+        pins.addAll(l);
+        saveSets();
+        appsChanged();
+    }
+
+    void unhideAll() {
+        int n = hidden.size();
+        hidden.clear();
+        saveSets();
+        appsChanged();
+        toast(n == 0 ? "No hidden apps" : n + " app(s) visible again");
+    }
+
+    // ================================================================== store
+
+    void getApp(StorePage.Item it) {
+        openAny(StorePage.playIntent(it),
+                new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(it.name) + "&c=apps")),
+                new Intent(this, BrowserActivity.class).putExtra("url", "https://play.google.com/store/search?q=" + Uri.encode(it.name) + "&c=apps"));
+    }
+
+    void openPlayStore(String pkg) {
+        Intent launch = getPackageManager().getLeanbackLaunchIntentForPackage("com.android.vending");
+        if (launch == null) launch = getPackageManager().getLaunchIntentForPackage("com.android.vending");
+        if (pkg != null) openAny(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
+        else if (launch == null || !openIntent(launch)) toast("Google Play isn't installed on this TV");
+    }
+
+    void searchPlayStore() {
+        final EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint("App name, e.g. JioHotstar");
+        e.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        dialog().setTitle("SEARCH GOOGLE PLAY").setView(wrap(e)).setPositiveButton("Search", (d, w) -> {
+            String q = e.getText().toString().trim();
+            if (!q.isEmpty()) openAny(new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(q) + "&c=apps")),
+                    new Intent(this, BrowserActivity.class).putExtra("url", "https://play.google.com/store/search?q=" + Uri.encode(q) + "&c=apps"));
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    void openPlayStoreUpdates() {
+        if (!openIntent(new Intent("com.google.android.finsky.VIEW_MY_DOWNLOADS"))) {
+            openPlayStore(null);
+            toast("In Google Play open your profile → Manage apps → Updates");
+        }
+    }
+
+    // ================================================================== accounts, cast, home
+
+    void signInGoogle() {
+        Intent add = new Intent(Settings.ACTION_ADD_ACCOUNT);
+        add.putExtra(Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"});
+        openAny(add, new Intent(Settings.ACTION_SYNC_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
+    }
+
+    void streamingSignInHelp() {
+        final List<App> stream = new ArrayList<>();
+        for (StorePage.Item it : StorePage.CATALOG) {
+            if (!(it.category.equals("Streaming") || it.category.equals("India") || it.category.equals("Music"))) continue;
+            App a = installedPkg(it);
+            if (a != null && !stream.contains(a)) stream.add(a);
+        }
+        String msg = "Each streaming app keeps its own account, so sign in once inside the app:\n\n"
+                + "• Open the app and choose Sign in.\n"
+                + "• Most apps show a code or QR — finish on your phone (Netflix, Prime Video, JioHotstar, YouTube).\n"
+                + "• Or sign in with your mobile number + OTP / email on the TV.\n\n"
+                + (stream.isEmpty() ? "No streaming apps installed yet — get them from the Store." : "Open an app now:");
+        String[] names = new String[stream.size()];
+        for (int i = 0; i < names.length; i++) names[i] = stream.get(i).label;
+        AlertDialog.Builder b = dialog().setTitle("STREAMING SIGN-IN").setMessage(msg).setNegativeButton("Close", null);
+        if (stream.isEmpty()) b.setPositiveButton("Open Store", (d, w) -> showPage(PAGE_STORE, true));
+        AlertDialog d = b.create();
+        d.show();
+        if (!stream.isEmpty()) {
+            dialog().setTitle("OPEN TO SIGN IN").setItems(names, (x, w) -> launchApp(stream.get(w), null)).setNegativeButton("Close", null).show();
+            d.dismiss();
+            toast("Pick an app — it will show its own sign-in");
+        }
+    }
+
+    void showCastHelp() {
+        String name = null;
+        try { name = Settings.Global.getString(getContentResolver(), "device_name"); } catch (Exception ignored) { }
+        if (name == null || name.isEmpty()) name = Build.MODEL;
+        final String tv = name;
+        StorePage.Item air = StorePage.find("AirScreen");
+        final boolean hasAir = air != null && installedPkg(air) != null;
+        String msg = "This TV's name: " + tv + "\n\n"
+                + "ANDROID PHONE — mirror the whole screen:\n"
+                + "Open Quick Settings → Screen cast / Smart View / Cast → choose “" + tv + "”.\n\n"
+                + "YOUTUBE, NETFLIX, PRIME, HOTSTAR — send a video:\n"
+                + "Tap the Cast icon ⦾ inside the app on your phone → choose “" + tv + "”.\n\n"
+                + "IPHONE / IPAD (AirPlay) or Windows (Miracast):\n"
+                + (hasAir ? "Open AirScreen on this TV, then use Screen Mirroring on your iPhone." : "Install the free AirScreen app, then use Screen Mirroring on your iPhone.") + "\n\n"
+                + "Phone and TV must be on the same Wi-Fi.";
+        AlertDialog.Builder b = dialog().setTitle("CAST & MIRROR").setMessage(msg).setNegativeButton("Close", null)
+                .setNeutralButton("Cast settings", (d, w) -> openAny(new Intent("android.settings.CAST_SETTINGS"), new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        if (air != null) b.setPositiveButton(hasAir ? "Open AirScreen" : "Get AirScreen", (d, w) -> {
+            App a = installedPkg(air);
+            if (a != null) launchApp(a, null); else getApp(air);
+        });
+        b.show();
+    }
+
+    void returnToOriginalHome() {
+        prefs.edit().putBoolean("home_override", false).apply();
+        String msg = "Aether One won't redirect the HOME button any more.\n\n"
+                + "To make the original Android TV home permanent:\n"
+                + "1.  Settings → Apps → Default apps → Home app → choose the original.\n"
+                + "2.  If you turned on the Google TV fix, switch off “Aether One Home button” in Accessibility.\n"
+                + "3.  Or simply uninstall Aether One — the TV goes back to its original home automatically.";
+        dialog().setTitle("ORIGINAL TV HOME").setMessage(msg)
+                .setPositiveButton("Open original home", (d, w) -> openOriginalHome())
+                .setNeutralButton("Uninstall Aether One", (d, w) -> openAny(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + getPackageName()))))
+                .setNegativeButton("Accessibility", (d, w) -> openAny(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).show();
+    }
+
+    private void openOriginalHome() {
+        String[] stock = {"com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher", "com.google.android.leanbacklauncher", "com.amazon.tv.launcher"};
+        for (String p : stock) {
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(p);
+            if (openIntent(i)) return;
+        }
+        openAny(new Intent(Settings.ACTION_HOME_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
+    }
+
+    void factoryResetTv() {
+        confirm("Factory reset the TV?",
+                "This erases EVERYTHING on the TV — apps, accounts, settings — and brings back the original Android TV software, exactly as it came from the shop. Aether One will be removed too.\n\nThe TV's own reset screen opens next and asks again before anything is erased.",
+                "Continue", () -> {
+                    Intent[] chain = {
+                            new Intent("android.settings.FACTORY_RESET"),
+                            new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.device.storage.ResetActivity"),
+                            new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.system.FactoryResetActivity"),
+                            new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), new Intent(Settings.ACTION_SETTINGS)};
+                    for (Intent i : chain) {
+                        if (openIntent(i)) {
+                            toast("If you don't see Reset here: Device Preferences / System → About → Factory reset");
+                            return;
+                        }
+                    }
+                });
+    }
+
+    // ================================================================== resets
+
+    void reset(final String what) {
+        String title, msg;
+        switch (what) {
+            case "cache": title = "Clear cache?"; msg = "Frees space used by icons, downloads of updates and temporary files. Nothing personal is removed."; break;
+            case "ai": title = "Reset Jarvis & AI?"; msg = "Removes AI keys, the AI provider, voice settings, smart-home link and the conversation."; break;
+            case "layout": title = "Reset home layout?"; msg = "Widgets, favourites, hidden apps, theme colour and background go back to the defaults."; break;
+            case "browser": title = "Reset browser?"; msg = "Deletes bookmarks, history, cookies and saved logins of the Aether Browser."; break;
+            default: title = "Reset Aether One?"; msg = "Everything in Aether One returns to how it was on first start: settings, keys, layout, browser data. Your files and other apps are not touched."; break;
+        }
+        confirm(title, msg, "Reset", () -> doReset(what));
+    }
+
+    private void doReset(String what) {
+        switch (what) {
+            case "cache":
+                icons.evictAll();
+                deleteChildren(getCacheDir());
+                new File(getFilesDir(), "apps.v1").delete();
+                refreshApps(true);
+                toast("Cache cleared");
+                break;
+            case "ai":
+                SharedPreferences.Editor e = prefs.edit();
+                for (String k : new String[]{"ai_provider", "ai_key", "ai_model", "ai_base", "img_key", "mode", "name", "title", "lang", "wake", "ha_url", "ha_token"}) e.remove(k);
+                e.apply();
+                clearConversation();
+                applySettings(false);
+                toast("Jarvis reset — the free AI is active again");
+                break;
+            case "layout":
+                SharedPreferences.Editor l = prefs.edit();
+                for (String k : new String[]{"widgets", "pins", "hidden", "uses", "accent", "bg", "anim", "saver", "most_used", "note", "wc1", "wc2", "tip_shift", "files_sort", "files_hidden"}) l.remove(k);
+                l.commit();
+                recreate();
+                break;
+            case "browser":
+                new File(getFilesDir(), "bookmarks.txt").delete();
+                new File(getFilesDir(), "history.txt").delete();
+                getSharedPreferences("web", MODE_PRIVATE).edit().clear().apply();
+                deleteRecursive(new File(getApplicationInfo().dataDir, "app_webview"));
+                deleteRecursive(new File(getApplicationInfo().dataDir, "app_webview_web"));
+                toast("Browser data deleted");
+                break;
+            default:
+                prefs.edit().clear().commit();
+                getSharedPreferences("web", MODE_PRIVATE).edit().clear().commit();
+                deleteChildren(getFilesDir());
+                deleteChildren(getCacheDir());
+                deleteRecursive(new File(getApplicationInfo().dataDir, "app_webview"));
+                recreate();
+                break;
+        }
+    }
+
+    private static void deleteChildren(File dir) {
+        File[] fs = dir == null ? null : dir.listFiles();
+        if (fs != null) for (File f : fs) deleteRecursive(f);
+    }
+
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) deleteChildren(f);
+        f.delete();
+    }
+
+    // ================================================================== customise
+
+    void pickAccent() {
+        dialog().setTitle("THEME COLOUR").setSingleChoiceItems(Ui.ACCENT_NAMES, prefs.getInt("accent", 0), (d, w) -> {
+            prefs.edit().putInt("accent", w).commit();
+            d.dismiss();
+            recreate();
+        }).show();
+    }
+
+    String backgroundName() { return BACKGROUNDS[Math.max(0, Math.min(BACKGROUNDS.length - 1, prefs.getInt("bg", 0)))]; }
+
+    void pickBackground() {
+        dialog().setTitle("BACKGROUND").setSingleChoiceItems(BACKGROUNDS, prefs.getInt("bg", 0), (d, w) -> {
+            prefs.edit().putInt("bg", w).commit();
+            d.dismiss();
+            recreate();
+        }).show();
+    }
+
+    void toggleAnimations() {
+        prefs.edit().putBoolean("anim", !prefs.getBoolean("anim", true)).commit();
+        recreate();
+    }
+
+    void toggleSaver() {
+        prefs.edit().putBoolean("saver", !prefs.getBoolean("saver", true)).apply();
+        bumpAmbient();
+        ((SettingsPage) pages[PAGE_SETTINGS]).refresh();
+    }
+
+    void setPin() {
+        final EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setHint("4 digits — leave empty for no lock");
+        dialog().setTitle("PIN LOCK").setMessage("Protects Setup, phone setup and keys.").setView(wrap(e)).setPositiveButton("Save", (d, w) -> {
+            prefs.edit().putString("pin", e.getText().toString().trim()).apply();
+            toast(e.getText().toString().trim().isEmpty() ? "PIN lock off" : "PIN lock on");
+            ((SettingsPage) pages[PAGE_SETTINGS]).refresh();
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    void addWidgetDialog() {
+        final List<String> on = new ArrayList<>();
+        for (String id : prefs.getString("widgets", Widgets.DEFAULT).split(",")) if (!id.trim().isEmpty()) on.add(id.trim());
+        final boolean[] checked = new boolean[Widgets.IDS.length];
+        for (int i = 0; i < Widgets.IDS.length; i++) checked[i] = on.contains(Widgets.IDS[i]);
+        dialog().setTitle("HOME WIDGETS").setMultiChoiceItems(Widgets.NAMES, checked, (d, w, isOn) -> checked[w] = isOn)
+                .setPositiveButton("Save", (d, w) -> {
+                    List<String> out = new ArrayList<>();
+                    for (String id : on) for (int i = 0; i < Widgets.IDS.length; i++) if (Widgets.IDS[i].equals(id) && checked[i]) out.add(id);
+                    for (int i = 0; i < Widgets.IDS.length; i++) if (checked[i] && !out.contains(Widgets.IDS[i])) out.add(Widgets.IDS[i]);
+                    prefs.edit().putString("widgets", TextUtils.join(",", out)).apply();
+                    ((HomePage) pages[PAGE_HOME]).buildWidgets();
+                    tickHome();
+                    showPage(PAGE_HOME, true);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    void homeWidgetMenu(final Widgets.W w) {
+        final List<String> opts = new ArrayList<>();
+        opts.add("Move left");
+        opts.add("Move right");
+        if (w.configLabel() != null) opts.add(w.configLabel());
+        opts.add("Remove widget");
+        opts.add("Add or remove widgets…");
+        dialog().setTitle(Widgets.name(w.id).toUpperCase(Locale.ROOT)).setItems(opts.toArray(new String[0]), (d, i) -> {
+            String o = opts.get(i);
+            List<String> ids = new ArrayList<>();
+            for (String id : prefs.getString("widgets", Widgets.DEFAULT).split(",")) if (!id.trim().isEmpty()) ids.add(id.trim());
+            int at = ids.indexOf(w.id);
+            if (o.equals("Move left") && at > 0) Collections.swap(ids, at, at - 1);
+            else if (o.equals("Move right") && at >= 0 && at < ids.size() - 1) Collections.swap(ids, at, at + 1);
+            else if (o.equals("Remove widget")) ids.remove(w.id);
+            else if (o.equals(w.configLabel())) { w.configure(); return; }
+            else if (o.startsWith("Add or remove")) { addWidgetDialog(); return; }
+            prefs.edit().putString("widgets", TextUtils.join(",", ids)).apply();
+            ((HomePage) pages[PAGE_HOME]).buildWidgets();
+            tickHome();
+        }).show();
+    }
+
+    void askCity() {
+        final EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setText(prefs.getString("city", ""));
+        e.setHint("e.g. Mumbai, Delhi, London");
+        dialog().setTitle("YOUR CITY").setView(wrap(e)).setPositiveButton("Save", (d, w) -> {
+            prefs.edit().putString("city", e.getText().toString().trim()).apply();
+            weather.invalidate();
+            refreshWeather();
+        }).setNegativeButton("Cancel", null).show();
     }
 
     // ================================================================== dialogs
 
-    private void askTyped() {
+    AlertDialog.Builder dialog() { return new AlertDialog.Builder(this, R.style.AetherDialog); }
+
+    View wrap(View v) {
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(22), dp(8), dp(22), 0);
+        f.addView(v);
+        return f;
+    }
+
+    void confirm(String title, String msg, String yes, final Runnable onYes) {
+        dialog().setTitle(title).setMessage(msg).setPositiveButton(yes, (d, w) -> onYes.run()).setNegativeButton("Cancel", null).show();
+    }
+
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+
+    void askTyped() {
         final EditText e = new EditText(this);
         e.setSingleLine(true);
         e.setHint("Ask " + brain.name() + " anything…");
         e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        final AlertDialog d = new AlertDialog.Builder(this, R.style.AetherDialog)
+        final AlertDialog d = dialog()
                 .setTitle("ASK " + brain.name().toUpperCase(Locale.ROOT))
                 .setView(wrap(e))
                 .setPositiveButton("Ask", (di, w) -> { String s = e.getText().toString().trim(); if (!s.isEmpty()) onHeard(s); })
@@ -817,58 +1468,37 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         d.show();
     }
 
-    private void askImage() {
-        if (!ai.imageReady()) { respond("Image creation needs an OpenAI key, " + brain.title() + ". Add it in Setup."); return; }
+    void askImage() {
         final EditText e = new EditText(this);
         e.setSingleLine(true);
         e.setHint("Describe the image, e.g. a neon tiger in the rain");
         e.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        new AlertDialog.Builder(this, R.style.AetherDialog)
-                .setTitle("CREATE IMAGE")
-                .setView(wrap(e))
-                .setPositiveButton("Create", (di, w) -> {
-                    String s = e.getText().toString().trim();
-                    if (!s.isEmpty()) { youText.setText("“" + s + "”"); makeImage(s); }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        dialog().setTitle("CREATE IMAGE").setView(wrap(e))
+                .setPositiveButton("Create", (di, w) -> { String s = e.getText().toString().trim(); if (!s.isEmpty()) makeImage(s); })
+                .setNegativeButton("Cancel", null).show();
     }
 
-    private void pickMode() {
-        new AlertDialog.Builder(this, R.style.AetherDialog)
-                .setTitle("AI MODE")
-                .setSingleChoiceItems(Brain.MODES, brain.mode(), (d, i) -> {
-                    d.dismiss();
-                    think.execute(() -> brain.setMode(i));
-                    respond(Brain.MODES[i] + " mode, " + brain.title() + ".");
-                })
-                .show();
+    void pickMode() {
+        dialog().setTitle("AI MODE").setSingleChoiceItems(Brain.MODES, brain.mode(), (d, i) -> {
+            d.dismiss();
+            think.execute(() -> brain.setMode(i));
+            respond(Brain.MODES[i] + " mode, " + brain.title() + ".");
+        }).show();
     }
 
-    private View wrap(View v) {
-        FrameLayout f = new FrameLayout(this);
-        f.setPadding(dp(22), dp(8), dp(22), 0);
-        f.addView(v);
-        return f;
-    }
-
-    private void withPin(final Runnable next) {
+    void withPin(final Runnable next) {
         final String pin = prefs.getString("pin", "");
         if (pin.isEmpty()) { next.run(); return; }
         final EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this, R.style.AetherDialog)
-                .setTitle("ENTER PIN")
-                .setView(wrap(e))
-                .setPositiveButton("OK", (d, w) -> {
-                    if (pin.equals(e.getText().toString().trim())) next.run(); else toast("Wrong PIN");
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        dialog().setTitle("ENTER PIN").setView(wrap(e))
+                .setPositiveButton("OK", (d, w) -> { if (pin.equals(e.getText().toString().trim())) next.run(); else toast("Wrong PIN"); })
+                .setNegativeButton("Cancel", null).show();
     }
 
-    private void showSetup() {
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+    /** Jarvis & AI setup (the remote-friendly version; PHONE setup is easier for keys). */
+    void showSetup() {
+        ScrollView sv = new ScrollView(this);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(24), dp(4), dp(24), dp(8));
@@ -880,7 +1510,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         final Spinner lang = spinner(l, "Voice language", LANG_NAMES, indexOf(LANG_TAGS, prefs.getString("lang", "auto")));
 
         header(l, "AI");
-        final Spinner prov = spinner(l, "AI provider (tip: the PHONE button makes keys easy to paste)", Ai.NAMES, Ai.index(prefs.getString("ai_provider", "free")));
+        final Spinner prov = spinner(l, "AI provider (tip: Settings → Set up from phone makes keys easy)", Ai.NAMES, Ai.index(prefs.getString("ai_provider", "free")));
         final EditText key = field(l, "API key (not needed for Free AI or local AI)", prefs.getString("ai_key", ""), true);
         final EditText model = field(l, "Model (leave empty for the default)", prefs.getString("ai_model", ""), false);
         final EditText base = field(l, "Server address (only for local AI or a custom server)", prefs.getString("ai_base", ""), false);
@@ -898,29 +1528,18 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         final EditText haUrl = field(l, "Home Assistant address, e.g. http://192.168.1.20:8123", prefs.getString("ha_url", ""), false);
         final EditText haTok = field(l, "Home Assistant long-lived access token", prefs.getString("ha_token", ""), true);
 
-        header(l, "SCREEN");
+        header(l, "VOICE");
         final CheckBox wake = check(l, "Hands-free: listen for the wake word on the home screen", prefs.getBoolean("wake", false));
         final CheckBox greet = check(l, "Spoken greeting when the TV starts", prefs.getBoolean("greet", true));
-        final CheckBox anim = check(l, "Animations (turn off for the lightest, fastest mode)", prefs.getBoolean("anim", true));
-        final CheckBox most = check(l, "Sort apps by most used", prefs.getBoolean("most_used", false));
-        final CheckBox saver = check(l, "Clock screensaver after 5 minutes idle", prefs.getBoolean("saver", true));
-        final CheckBox unhide = check(l, "Show all hidden apps again (" + hidden.size() + " hidden)", false);
-        final CheckBox makeHome = check(l, "Make Aether One the TV's Home screen (asks Android)", false);
-        final CheckBox homeBtn = check(l, "Google TV fix: HOME button always opens Aether One" + (homeServiceOn() ? " (on)" : " (needs one-time permission)"), homeServiceOn() && prefs.getBoolean("home_override", true));
-        final EditText pin = field(l, "PIN to lock Setup (empty = no lock)", prefs.getString("pin", ""), true);
-        pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
 
-        new AlertDialog.Builder(this, R.style.AetherDialog)
-                .setTitle("SETUP")
-                .setView(sv)
+        dialog().setTitle("JARVIS & AI").setView(sv)
                 .setPositiveButton("Save", (d, w) -> {
                     boolean cityChanged = !city.getText().toString().trim().equalsIgnoreCase(prefs.getString("city", ""));
-                    String newProv = Ai.IDS[prov.getSelectedItemPosition()];
                     prefs.edit()
                             .putString("title", orDefault(title, "sir"))
                             .putString("name", orDefault(name, "Jarvis"))
                             .putString("lang", LANG_TAGS[lang.getSelectedItemPosition()])
-                            .putString("ai_provider", newProv)
+                            .putString("ai_provider", Ai.IDS[prov.getSelectedItemPosition()])
                             .putString("ai_key", key.getText().toString().trim())
                             .putString("ai_model", model.getText().toString().trim())
                             .putString("ai_base", base.getText().toString().trim())
@@ -930,44 +1549,48 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
                             .putString("ha_token", haTok.getText().toString().trim())
                             .putBoolean("wake", wake.isChecked())
                             .putBoolean("greet", greet.isChecked())
-                            .putBoolean("anim", anim.isChecked())
-                            .putBoolean("most_used", most.isChecked())
-                            .putBoolean("saver", saver.isChecked())
-                            .putString("pin", pin.getText().toString().trim())
                             .apply();
-                    if (unhide.isChecked()) { hidden.clear(); saveSets(); }
                     applySettings(cityChanged);
-                    if (makeHome.isChecked()) ui.postDelayed(() -> askDefaultHome(true), 600);
-                    prefs.edit().putBoolean("home_override", homeBtn.isChecked()).apply();
-                    if (homeBtn.isChecked() && !homeServiceOn()) ui.postDelayed(this::openHomeServiceSettings, 900);
                     respond("Configuration saved, " + brain.title() + ".");
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Re-applies every setting after Setup or the phone page saved them. */
+    void applySettings(boolean cityChanged) {
+        think.execute(brain::forget);
+        voice.setWakeWord(brain.name());
+        voice.setLanguage(prefs.getString("lang", "auto"));
+        if (prefs.getBoolean("wake", false) && needMic()) requestMic();
+        voice.stopPassive();
+        applyWake();
+        if (cityChanged) { weather.invalidate(); refreshWeather(); }
+        tickPages(Page.TICK_JARVIS | Page.TICK_WEATHER);
     }
 
     /** Asks Android to make Aether One the TV's Home app (the system shows its own dialog). */
-    private void askDefaultHome(boolean userAsked) {
+    void askDefaultHome(boolean userAsked) {
         if (isFinishing()) return;
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 android.app.role.RoleManager rm = getSystemService(android.app.role.RoleManager.class);
                 if (rm == null || !rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) throw new IllegalStateException();
                 if (rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) {
-                    if (userAsked) respond("Aether One is already your Home screen, " + brain.title() + ".");
+                    if (userAsked) toast("Aether One is already your Home screen");
                     return;
                 }
                 startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), REQ_HOME);
             } else {
-                startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+                if (!openIntent(new Intent(Settings.ACTION_HOME_SETTINGS)) && userAsked)
+                    toast("Press the HOME button and choose Aether One → Always");
             }
         } catch (Exception e) {
-            if (userAsked) respond("This TV doesn't let apps change the Home screen. Open Aether One from the apps row instead, or see the guide for the ADB method.");
+            if (userAsked) toast("This TV doesn't let apps change the Home screen. Use the Google TV HOME fix instead.");
         }
     }
 
     /** True when the optional HOME-button accessibility service is switched on. */
-    private boolean homeServiceOn() {
+    boolean homeServiceOn() {
         try {
             String list = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             return list != null && list.contains(getPackageName() + "/");
@@ -976,36 +1599,175 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         }
     }
 
-    private void openHomeServiceSettings() {
-        respond("In the next screen, open Aether One Home button and switch it on, " + brain.title() + ".");
-        try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-        catch (Exception e) { toast("Open Settings > Accessibility > Aether One Home button"); }
+    void openHomeServiceSettings() {
+        prefs.edit().putBoolean("home_override", true).apply();
+        if (homeServiceOn()) { toast("The HOME button fix is already on"); return; }
+        toast("Open “Aether One Home button” and switch it on");
+        openAny(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
     }
 
-    /** Re-applies every setting after Setup or the phone page saved them. */
-    private void applySettings(boolean cityChanged) {
-        animations = prefs.getBoolean("anim", true);
-        hud.setAnimate(animations);
-        think.execute(brain::forget);
-        voice.setWakeWord(brain.name());
-        voice.setLanguage(prefs.getString("lang", "auto"));
-        hud.setName(brain.name());
-        if (prefs.getBoolean("wake", false) && needMic()) requestMic();
-        voice.stopPassive();
-        applyWake();
-        if (cityChanged) { weather.invalidate(); refreshWeather(); }
-        rebuildShown();
-        ui.removeCallbacks(statsTick);
-        if (resumed) statsTick.run(); else updateInfo();
+    // ================================================================== storage permission (file manager)
+
+    boolean hasStorage() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (Environment.isExternalStorageManager()) return true;
+            if (Build.VERSION.SDK_INT >= 33) return checkSelfPermission("android.permission.READ_MEDIA_VIDEO") == PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
-    // ================================================================== phone setup (QR)
+    void requestStorage(Runnable after) {
+        storageCallback = after;
+        if (Build.VERSION.SDK_INT < 23) { storageCallback = null; after.run(); return; }
+        if (Build.VERSION.SDK_INT >= 30) {
+            Intent app = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()));
+            if (openIntent(app) || openIntent(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))) {
+                toast("Switch on “Allow access to manage all files”, then press BACK");
+                return;
+            }
+            String[] media = Build.VERSION.SDK_INT >= 33
+                    ? new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_AUDIO"}
+                    : new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+            requestPermissions(media, REQ_STORAGE);
+            return;
+        }
+        requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
+    }
 
-    private void openPhoneSetup() {
+    private void storageHelp() {
+        dialog().setTitle("FILE ACCESS").setMessage("This TV didn't allow file access.\n\nYou can allow it in Settings → Apps → Aether One → Permissions, "
+                + "or once from a computer with:\n\nadb shell appops set --uid com.aether.one MANAGE_EXTERNAL_STORAGE allow")
+                .setPositiveButton("App settings", (d, w) -> openAny(SettingsPage.appDetails(getPackageName()))).setNegativeButton("Close", null).show();
+    }
+
+    // ================================================================== install APK + self update
+
+    void installApk(File f) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            confirm("Allow installing apps?", "To install APK files, allow Aether One to install unknown apps (one time). Then open the APK again.", "Allow",
+                    () -> openAny(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(FilesProvider.uriFor(this, f), "application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (!openIntent(i)) toast("This TV can't install APK files from here");
+    }
+
+    void checkUpdate(final boolean userAsked) {
+        prefs.edit().putLong("update_check", System.currentTimeMillis()).apply();
+        if (userAsked) toast("Checking for updates…");
+        io.execute(() -> {
+            final Updater.Result r = Updater.check(getApplicationContext());
+            handler.post(() -> {
+                if (r.apk != null) {
+                    confirm("Update available", "Aether One " + r.version + " is ready to install. Your settings are kept.", "Install", () -> installApk(r.apk));
+                } else if (userAsked) {
+                    toast(r.error != null ? r.error : "You have the latest version (" + r.version + ")");
+                }
+            });
+        });
+    }
+
+    // ================================================================== onboarding
+
+    private int obStep;
+
+    private void showOnboarding() {
+        if (isFinishing()) return;
+        FrameLayout root = (FrameLayout) content.getRootView().findViewById(android.R.id.content);
+        if (onboarding == null) {
+            onboarding = new FrameLayout(this);
+            onboarding.setBackgroundColor(0xF2030509);
+            root.addView(onboarding, new FrameLayout.LayoutParams(-1, -1));
+        }
+        onboarding.setVisibility(View.VISIBLE);
+        obStep = 0;
+        renderOnboarding();
+    }
+
+    private void renderOnboarding() {
+        onboarding.removeAllViews();
+        LinearLayout box = ui.col();
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        HoloView h = new HoloView(this);
+        h.setAccent(ui.accent);
+        h.setAnimate(ui.anim);
+        box.addView(h, ui.lp(260, 200));
+        TextView step = ui.section("Step " + (obStep + 1) + " of 4");
+        step.setGravity(Gravity.CENTER);
+        box.addView(step);
+        String[] titles = {"Welcome to Aether One", "Make Aether One your TV home", "Sign in with Google", "Meet Jarvis"};
+        String[] texts = {
+                "A futuristic home screen with a hologram AI assistant.\nChoose the language Jarvis should listen in.",
+                "So the HOME button always brings you here. On Google TV also switch on the HOME button fix.",
+                "Use your existing email or phone number, or create a new account. It's needed for Google Play and YouTube.\nStreaming apps (Netflix, Prime, Hotstar) ask you to sign in inside each app.",
+                "Free AI is ready — no sign-in needed. Press TALK or the mic button and ask anything in Hindi, English or Hinglish.\nAdd other AIs (ChatGPT, Gemini, Claude) any time from your phone: Settings → Set up from phone."};
+        TextView t = ui.light(titles[obStep], 30, Ui.TEXT);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t, ui.lpm(-2, -2, 0, 8, 0, 8));
+        TextView s = ui.text(texts[obStep], 15, Ui.DIM);
+        s.setGravity(Gravity.CENTER);
+        s.setLineSpacing(0, 1.25f);
+        box.addView(s, ui.lp(680, -2));
+        LinearLayout buttons = ui.row();
+        buttons.setGravity(Gravity.CENTER);
+        View first = null;
+        switch (obStep) {
+            case 0:
+                first = ui.button("English", "language", true, v -> { prefs.edit().putString("lang", "en-IN").apply(); voice.setLanguage("en-IN"); nextStep(); });
+                buttons.addView(first);
+                buttons.addView(ui.button("हिन्दी Hindi", "language", false, v -> { prefs.edit().putString("lang", "hi-IN").apply(); voice.setLanguage("hi-IN"); nextStep(); }), ui.lpm(-2, -2, 12, 0, 0, 0));
+                buttons.addView(ui.button("Auto", null, false, v -> nextStep()), ui.lpm(-2, -2, 12, 0, 0, 0));
+                break;
+            case 1:
+                first = ui.button("Set as Home", "home", true, v -> askDefaultHome(true));
+                buttons.addView(first);
+                buttons.addView(ui.button("Google TV HOME fix", "bolt", false, v -> openHomeServiceSettings()), ui.lpm(-2, -2, 12, 0, 0, 0));
+                buttons.addView(ui.button("Next", "forward", false, v -> nextStep()), ui.lpm(-2, -2, 12, 0, 0, 0));
+                break;
+            case 2:
+                first = ui.button("Sign in with Google", "account", true, v -> signInGoogle());
+                buttons.addView(first);
+                buttons.addView(ui.button("Next", "forward", false, v -> nextStep()), ui.lpm(-2, -2, 12, 0, 0, 0));
+                break;
+            default:
+                first = ui.button("Start", "check", true, v -> finishOnboarding());
+                buttons.addView(first);
+                buttons.addView(ui.button("Set up from phone", "phone", false, v -> { finishOnboarding(); openPhoneSetup(); }), ui.lpm(-2, -2, 12, 0, 0, 0));
+                break;
+        }
+        box.addView(buttons, ui.lpm(-2, -2, 0, 26, 0, 0));
+        TextView skip = ui.button("Skip setup", null, false, v -> finishOnboarding());
+        box.addView(skip, ui.lpm(-2, -2, 0, 16, 0, 0));
+        onboarding.addView(box, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        final View f = first;
+        handler.post(() -> { if (f != null) f.requestFocus(); });
+    }
+
+    private void nextStep() {
+        obStep++;
+        if (obStep > 3) finishOnboarding(); else renderOnboarding();
+    }
+
+    private void finishOnboarding() {
+        prefs.edit().putBoolean("onboarded", true).apply();
+        if (onboarding != null) {
+            onboarding.setVisibility(View.GONE);
+            onboarding.removeAllViews();
+        }
+        tabs[current].requestFocus();
+        speakOnly(brain.greeting());
+    }
+
+    // ================================================================== carried, tested code
+
+    void openPhoneSetup() {
         final PhoneSetup ps = new PhoneSetup(new PhoneSetup.Callback() {
             @Override public String page(String action) { return phonePage(action); }
             @Override public void received(final Map<String, String> form) {
-                ui.post(() -> applyPhoneForm(form));
+                handler.post(() -> applyPhoneForm(form));
             }
         });
         String url = ps.start();
@@ -1032,7 +1794,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         tl.leftMargin = dp(24);
         l.addView(t, tl);
-        phoneDialog = new AlertDialog.Builder(this, R.style.AetherDialog)
+        phoneDialog = dialog()
                 .setTitle("SET UP FROM YOUR PHONE")
                 .setView(l)
                 .setNegativeButton("Close", null)
@@ -1048,7 +1810,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     /** QR code as a crisp black-on-white bitmap with a quiet zone. */
-    private static Bitmap qrBitmap(String text, int px) {
+    static Bitmap qrBitmap(String text, int px) {
         boolean[][] m = QR.encode(text);
         int n = (m == null ? 21 : m.length) + 8;
         int scale = Math.max(1, px / n), size = n * scale;
@@ -1183,7 +1945,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         t.setText(s);
         t.setTextSize(11);
         t.setLetterSpacing(0.3f);
-        t.setTextColor(ACCENT);
+        t.setTextColor(ui.accent);
         t.setPadding(0, dp(18), 0, dp(2));
         parent.addView(t);
     }
@@ -1238,126 +2000,6 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         return s.isEmpty() ? def : s;
     }
 
-    // ================================================================== ambient
-
-    private final Runnable showAmbient = new Runnable() {
-        @Override public void run() {
-            if (!resumed || hud.getState() != HudView.IDLE) return;
-            if (!hasWindowFocus()) { bumpAmbient(); return; } // a dialog is open
-            updateAmbient();
-            ambient.setAlpha(0f);
-            ambient.setVisibility(View.VISIBLE);
-            ambient.animate().alpha(1f).setDuration(600).start();
-        }
-    };
-
-    private void bumpAmbient() {
-        ui.removeCallbacks(showAmbient);
-        if (resumed && prefs.getBoolean("saver", true)) ui.postDelayed(showAmbient, AMBIENT_MS);
-    }
-
-    private void hideAmbient() {
-        if (ambient.getVisibility() == View.VISIBLE) ambient.setVisibility(View.GONE);
-        bumpAmbient();
-    }
-
-    private void updateAmbient() {
-        String p = DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm";
-        ambientClock.setText(new SimpleDateFormat(p, Locale.getDefault()).format(new Date()));
-        String d = new SimpleDateFormat("EEEE  d MMMM", Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault());
-        ambientInfo.setText(weather.shortText.isEmpty() ? d : d + "   ·   " + weather.shortText);
-    }
-
-    // ================================================================== stats & info line
-
-    private final Runnable statsTick = new Runnable() {
-        @Override public void run() {
-            try {
-                ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
-                am.getMemoryInfo(mi);
-                memUsed = mi.totalMem > 0 ? 1f - (float) mi.availMem / mi.totalMem : -1;
-            } catch (Exception ignored) { }
-            hud.setStats(memUsed, -1);
-            io.execute(() -> {
-                Debug.MemoryInfo dm = new Debug.MemoryInfo();
-                Debug.getMemoryInfo(dm);
-                appRamMb = Math.round(dm.getTotalPss() / 1024f);
-                ui.post(MainActivity.this::updateInfo);
-            });
-            updateInfo();
-            ui.postDelayed(this, 10_000);
-        }
-    };
-
-    private void updateInfo() {
-        StringBuilder sb = new StringBuilder();
-        if (!weather.shortText.isEmpty()) sb.append(weather.shortText).append("   ");
-        sb.append(new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(new Date()).toUpperCase(Locale.getDefault()));
-        sb.append("   APP RAM ").append(appRamMb > 0 ? appRamMb + " MB" : "--");
-        sb.append("   ").append(netName());
-        sb.append("   AI ").append(ai.ready() ? ai.shortName() : "OFF");
-        if (prefs.getBoolean("wake", false)) sb.append("   WAKE \"").append(brain.name().toUpperCase(Locale.ROOT)).append('"');
-        info.setText(sb);
-        if (ambient.getVisibility() == View.VISIBLE) updateAmbient();
-    }
-
-    private void refreshWeather() {
-        io.execute(() -> { weather.refresh(); ui.post(this::updateInfo); });
-    }
-
-    @SuppressWarnings("deprecation")
-    private String netName() {
-        try {
-            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            NetworkInfo ni = cm.getActiveNetworkInfo();
-            if (ni == null || !ni.isConnected()) return "OFFLINE";
-            if (ni.getType() == ConnectivityManager.TYPE_ETHERNET) return "ETHERNET";
-            if (ni.getType() == ConnectivityManager.TYPE_WIFI) return "WI-FI";
-            return ni.getTypeName().toUpperCase(Locale.ROOT);
-        } catch (Exception e) {
-            return "NET ?";
-        }
-    }
-
-    private void updateFooter() {
-        StringBuilder sb = new StringBuilder("AETHER ONE 3.0");
-        if (readyMs > 0) sb.append("  ·  READY IN ").append(readyMs).append(" MS");
-        sb.append("  ·  ").append(shown.size()).append(" APPS");
-        if (!timers.isEmpty()) sb.append("  ·  ").append(timers.size()).append(timers.size() == 1 ? " TIMER" : " TIMERS");
-        sb.append("  ·  MENU / HOLD OK: APP OPTIONS  ·  BACK: STOP");
-        footer.setText(sb);
-    }
-
-    private final Runnable tick = new Runnable() {
-        @Override public void run() {
-            String p = DateFormat.is24HourFormat(MainActivity.this) ? "HH:mm" : "h:mm";
-            hud.setTime(new SimpleDateFormat(p, Locale.getDefault()).format(new Date()));
-            if (ambient.getVisibility() == View.VISIBLE) updateAmbient();
-            ui.postDelayed(this, 60_000 - (System.currentTimeMillis() % 60_000) + 50);
-        }
-    };
-
-    // ================================================================== icons
-
-    private void bindIcon(final App a, final Holder h) {
-        Icon cached = icons.get(a.key());
-        if (cached != null) { applyIcon(h.image, cached, false); return; }
-        h.image.setImageDrawable(null);
-        io.execute(() -> {
-            if (h.app != a) return; // scrolled away before we got here
-            final Icon ic = loadIcon(a);
-            if (ic == null) return;
-            icons.put(a.key(), ic);
-            ui.post(() -> { if (h.app == a) applyIcon(h.image, ic, animations); });
-        });
-    }
-
-    private void applyIcon(ImageView iv, Icon ic, boolean fade) {
-        iv.setScaleType(ic.banner ? ImageView.ScaleType.FIT_XY : ImageView.ScaleType.CENTER);
-        iv.setImageBitmap(ic.bmp);
-        if (fade) { iv.setAlpha(0f); iv.animate().alpha(1f).setDuration(140).start(); } else iv.setAlpha(1f);
-    }
 
     /** Banner (or icon) pre-rendered at exact tile size. RGB_565 banners use half the memory. */
     private Icon loadIcon(App a) {
@@ -1372,7 +2014,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
             int w, h;
             Bitmap bmp;
             if (banner) {
-                w = dp(TILE_W); h = dp(TILE_H);
+                w = dp(AppsPage.TILE_W); h = dp(AppsPage.TILE_H);
                 bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
             } else {
                 w = h = dp(48);
@@ -1397,48 +2039,6 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         }
     }
 
-    // ================================================================== apps
-
-    private void setApps(List<App> list) {
-        apps.clear();
-        apps.addAll(list);
-        appsSnap = Collections.unmodifiableList(new ArrayList<>(list));
-        rebuildShown();
-    }
-
-    /** Visible order: pinned first (in pin order), then the rest (A-Z or most used). Hidden apps excluded. */
-    private void rebuildShown() {
-        String q = search.getText().toString().trim().toLowerCase(Locale.getDefault());
-        Map<String, App> byKey = new HashMap<>();
-        for (App a : apps) byKey.put(a.key(), a);
-        shown.clear();
-        if (q.isEmpty()) for (String k : pins) { App a = byKey.get(k); if (a != null && !hidden.contains(k)) shown.add(a); }
-        List<App> rest = new ArrayList<>();
-        for (App a : apps) {
-            if (hidden.contains(a.key())) continue;
-            if (q.isEmpty() ? pins.contains(a.key()) : !a.label.toLowerCase(Locale.getDefault()).contains(q)) continue;
-            rest.add(a);
-        }
-        if (prefs.getBoolean("most_used", false)) {
-            Collections.sort(rest, (x, y) -> Integer.compare(count(y), count(x)));
-        }
-        shown.addAll(rest);
-        adapter.notifyDataSetChanged();
-        grid.post(highlightRefresher);
-        updateFooter();
-        if (firstFocus && !shown.isEmpty()) { firstFocus = false; talkChip.requestFocus(); }
-    }
-
-    private int count(App a) { Integer c = uses.get(a.pkg); return c == null ? 0 : c; }
-
-    private void refreshApps(final boolean force) {
-        io.execute(() -> {
-            final List<App> fresh = queryApps();
-            final String sig = signature(fresh);
-            ui.post(() -> { if (force || !sig.equals(signature(apps))) setApps(fresh); });
-            writeCache(fresh);
-        });
-    }
 
     private List<App> queryApps() {
         PackageManager pm = getPackageManager();
@@ -1505,7 +2105,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         }
     }
 
-    private void saveSets() {
+    void saveSets() {
         StringBuilder u = new StringBuilder();
         for (Map.Entry<String, Integer> e : uses.entrySet()) u.append(e.getKey()).append('=').append(e.getValue()).append('\n');
         prefs.edit()
@@ -1537,108 +2137,5 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         else registerReceiver(pkgReceiver, f);
     }
 
-    // ================================================================== actions
 
-    private void launchApp(App a, View from) {
-        Integer c = uses.get(a.pkg);
-        uses.put(a.pkg, c == null ? 1 : c + 1);
-        saveSets();
-        Intent i = new Intent(Intent.ACTION_MAIN);
-        i.addCategory(a.tv ? Intent.CATEGORY_LEANBACK_LAUNCHER : Intent.CATEGORY_LAUNCHER);
-        i.setComponent(a.cn());
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        Bundle opts = from != null && from.getWidth() > 0
-                ? ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle() : null;
-        try {
-            startActivity(i, opts);
-        } catch (Exception e) {
-            Intent fb = getPackageManager().getLeanbackLaunchIntentForPackage(a.pkg);
-            if (fb == null) fb = getPackageManager().getLaunchIntentForPackage(a.pkg);
-            if (fb != null) openIntent(fb); else toast("Can't open " + a.label);
-        }
-    }
-
-    private void openIntent(Intent i) {
-        try {
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Exception e) {
-            toast("Not available on this TV");
-        }
-    }
-
-    private void options(final App a) {
-        final boolean pinned = pins.contains(a.key());
-        final List<String> items = new ArrayList<>();
-        items.add("Open");
-        items.add(pinned ? "Unpin" : "Pin to front");
-        if (pinned) { items.add("Move left"); items.add("Move right"); }
-        items.add("Hide app");
-        items.add("App info");
-        items.add("Uninstall");
-        new AlertDialog.Builder(this, R.style.AetherDialog)
-                .setTitle(a.label)
-                .setItems(items.toArray(new String[0]), (dlg, which) -> {
-                    switch (items.get(which)) {
-                        case "Open": launchApp(a, grid.getSelectedView()); break;
-                        case "Pin to front": pins.add(a.key()); saveSets(); rebuildShown(); break;
-                        case "Unpin": pins.remove(a.key()); saveSets(); rebuildShown(); break;
-                        case "Move left": movePin(a.key(), -1); break;
-                        case "Move right": movePin(a.key(), 1); break;
-                        case "Hide app": hidden.add(a.key()); pins.remove(a.key()); saveSets(); rebuildShown(); toast(a.label + " hidden. Unhide in Setup."); break;
-                        case "App info": openIntent(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg))); break;
-                        case "Uninstall": openIntent(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg))); break;
-                    }
-                })
-                .show();
-    }
-
-    private void movePin(String key, int dir) {
-        List<String> l = new ArrayList<>(pins);
-        int i = l.indexOf(key), j = i + dir;
-        if (i < 0 || j < 0 || j >= l.size()) return;
-        Collections.swap(l, i, j);
-        pins.clear();
-        pins.addAll(l);
-        saveSets();
-        rebuildShown();
-        grid.setSelection(j);
-    }
-
-    private void goHome() {
-        if (search.getText().length() > 0) search.setText("");
-        grid.setSelection(0);
-        talkChip.requestFocus();
-    }
-
-    private void showKeyboard() {
-        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        if (imm != null) imm.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT);
-    }
-
-    // ================================================================== helpers
-
-    private int dp(float v) { return Math.round(v * den); }
-
-    private TextView text(float sp, int color) {
-        TextView t = new TextView(this);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        return t;
-    }
-
-    private GradientDrawable pill(int fill, int stroke) {
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(40));
-        g.setColor(fill);
-        g.setStroke(dp(1), stroke);
-        return g;
-    }
-
-    private static void noClip(ViewGroup g) {
-        g.setClipChildren(false);
-        g.setClipToPadding(false);
-    }
-
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
 }
