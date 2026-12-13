@@ -7,7 +7,8 @@ log()  { echo "[$(date +%T)] $*" | tee -a "$OUT/steps.txt"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; log "screenshot $1"; }
 key()  { adb shell input keyevent "$@"; sleep 1; }
 typ()  { adb shell input text "$1"; sleep 1; }
-page() { adb shell am start -n $PKG/.MainActivity --es page "$1" >/dev/null 2>&1; sleep 4; }
+# After a test tap the TV is in touch mode; one UP press returns it to remote mode (no-op otherwise).
+page() { adb shell am start -n $PKG/.MainActivity --es page "$1" >/dev/null 2>&1; sleep 3; adb shell input keyevent KEYCODE_DPAD_UP; sleep 1; }
 pss()  {
   adb shell dumpsys meminfo "$2" > "$OUT/$1.txt" 2>&1
   local v; v=$(grep -m1 -E "TOTAL PSS:|^ *TOTAL " "$OUT/$1.txt" | awk '{for(i=1;i<=NF;i++) if($i ~ /^[0-9]+$/){print $i; exit}}')
@@ -173,10 +174,10 @@ tap_text "Sign in with Google" 6; shot 32_sign_in; log "sign-in opened: $(top)";
 page settings; tap_text "Cast & mirror" 3; shot 33_cast_help; key KEYCODE_BACK
 page settings; tap_text "Bluetooth & remotes" 4; log "bluetooth opened: $(top)"; key KEYCODE_BACK; sleep 2
 page settings; tap_text "Date & time" 4; log "date opened: $(top)"; key KEYCODE_BACK; sleep 2
-page settings; tap_text "System update" 4; log "system update opened: $(top)"; shot 34_system_update; key KEYCODE_BACK; sleep 2
+page settings; for i in 1 2 3 4 5; do key KEYCODE_DPAD_DOWN; done; tap_text "System update" 4; log "system update opened: $(top)"; shot 34_system_update; key KEYCODE_BACK; sleep 2
 page settings; key KEYCODE_DPAD_DOWN; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do key KEYCODE_DPAD_DOWN; done; sleep 1; shot 35_settings_bottom
 tap_text "Clear cache" 2; tap_text "Reset" 3; shot 36_after_clear_cache
-page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; tap_text "Factory reset TV" 2; shot 37_factory_confirm
+page settings; for i in $(seq 1 16); do key KEYCODE_DPAD_DOWN; done; for i in 1 2 3 4 5 6; do key KEYCODE_DPAD_RIGHT; done; tap_text "Factory reset TV" 2; shot 37_factory_confirm
 tap_text "Continue" 4; log "factory reset screen: $(top)"; shot 38_factory_screen; key KEYCODE_BACK; sleep 2; key KEYCODE_BACK
 
 log "probing system settings screens on this TV"

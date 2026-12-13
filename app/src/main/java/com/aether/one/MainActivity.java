@@ -193,8 +193,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         List<App> cached = readCache();
         if (!cached.isEmpty()) setAppsQuiet(cached);
 
-        pages = new Page[]{new HomePage(this), new AppsPage(this), new JarvisPage(this), new FilesPage(this),
-                new BrowserPage(this), new StorePage(this), new SettingsPage(this)};
+        pages = new Page[7];
+        for (int i = 0; i < pages.length; i++) pages[i] = newPage(i);
         setContentView(buildShell());
         int start = pageFromIntent(getIntent());
         showPage(start >= 0 ? start : PAGE_HOME, false);
@@ -307,18 +307,16 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             icons.evictAll();
             for (int i = 0; i < pages.length; i++) {
-                if (i == current) continue;
-                if (pages[i].view != null) { pages[i].onHide(); pages[i].release(); }
+                if (i == current || pages[i].view == null) continue;
+                pages[i].release();
+                pages[i] = newPage(i);   // a page's fields keep its old views alive: start it fresh
             }
             for (Page p : pages) if (p instanceof AppsPage) ((AppsPage) p).dropImages();
             if (current >= 0 && pages[current].view != null) dropImages(pages[current].view);
             released = true;
             handler.postDelayed(() -> { if (!resumed) { System.gc(); System.runFinalization(); } }, 400);
         }
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
-            voice.release();
-            for (int i = 0; i < pages.length; i++) if (i != current) pages[i].release();
-        }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) voice.release();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -475,10 +473,14 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         top.addView(status, ui.lpm(-2, -2, 10, 0, 10, 0));
         clockText = ui.light("", 22, Ui.TEXT);
         top.addView(clockText);
-        main.addView(top, ui.lpm(-1, -2, 0, 0, 0, 6));
+        main.addView(top, ui.lpm(-1, -2, 0, 0, 0, 0));
 
         content = new FrameLayout(this);
-        Ui.noClip(content);
+        // Pages scroll under the top bar but never draw over it; the 8 dp strip lets
+        // a focused card in the first row grow without being cut.
+        content.setClipChildren(true);
+        content.setClipToPadding(false);
+        content.setPadding(0, ui.dp(8), 0, 0);
         main.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         overlay = buildOverlay();
@@ -509,8 +511,21 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         t.setTextColor(foc ? Ui.TEXT : sel ? ui.accent : Ui.DIM);
     }
 
+    private Page newPage(int i) {
+        switch (i) {
+            case PAGE_HOME: return new HomePage(this);
+            case PAGE_APPS: return new AppsPage(this);
+            case PAGE_JARVIS: return new JarvisPage(this);
+            case PAGE_FILES: return new FilesPage(this);
+            case PAGE_BROWSER: return new BrowserPage(this);
+            case PAGE_STORE: return new StorePage(this);
+            default: return new SettingsPage(this);
+        }
+    }
+
     void showPage(final int i, boolean focus) {
         if (i < 0 || i >= pages.length) return;
+        if (i == current) pages[i].onReselect();
         if (i != current) {
             if (current >= 0) pages[current].onHide();
             content.removeAllViews();
@@ -824,6 +839,11 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         if (weather.report.isEmpty() || weather.stale()) { weather.refresh(); handler.post(() -> tickPages(Page.TICK_WEATHER)); }
         String r = weather.report;
         return r.isEmpty() ? "The weather service isn't responding right now." : r;
+    }
+
+    @Override public String weatherBrief() {
+        String r = weather.report;
+        return weather.configured() && r != null && !weather.stale() ? r : "";
     }
 
     @Override public String weatherDay(int offset) {

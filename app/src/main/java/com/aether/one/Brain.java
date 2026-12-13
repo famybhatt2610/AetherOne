@@ -55,6 +55,8 @@ final class Brain {
         Context context();
         String statusReport();
         String weatherReport();
+        /** Today's weather if already known, else "" (no network, never asks the user). */
+        String weatherBrief();
         void schedule(long ms, String what);
         int cancelTimers();
         void modeChanged(int mode);
@@ -401,7 +403,7 @@ final class Brain {
         StringBuilder apps = new StringBuilder();
         int n = 0;
         for (App a : host.apps()) { if (n++ > 0) apps.append(", "); apps.append(a.label); if (n >= 100) break; }
-        String w = host.weatherReport();
+        String w = host.weatherBrief();
         return "You are " + name() + ", the AI assistant built into the user's Android TV. "
                 + "Personality: calm, quick-witted, loyal and polite, like a highly capable butler. Address the user as \"" + title() + "\". "
                 + "Reply in the same language the user speaks: English, Hindi (Devanagari) or Hinglish. "

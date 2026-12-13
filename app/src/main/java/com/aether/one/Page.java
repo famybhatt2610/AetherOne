@@ -2,6 +2,8 @@ package com.aether.one;
 
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ScrollView;
 
 /**
  * One top-level screen of the launcher (Home, Apps, Jarvis, Files, Browser,
@@ -54,4 +56,22 @@ abstract class Page {
 
     /** Frees the page's views (memory trimming). They are rebuilt on next show. */
     void release() { view = null; }
+
+    /** The page was chosen again while already showing: back to the top, like Android TV. */
+    void onReselect() {
+        ScrollView sv = firstScroll(view);
+        if (sv != null) sv.smoothScrollTo(0, 0);
+    }
+
+    private static ScrollView firstScroll(View v) {
+        if (v instanceof ScrollView) return (ScrollView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ScrollView s = firstScroll(g.getChildAt(i));
+                if (s != null) return s;
+            }
+        }
+        return null;
+    }
 }

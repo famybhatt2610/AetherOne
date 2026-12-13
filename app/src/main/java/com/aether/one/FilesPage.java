@@ -94,7 +94,11 @@ final class FilesPage extends Page {
         Ui.oneLine(pathText);
         right.addView(pathText, ui.lpm(-1, -2, 4, 0, 0, 4));
         toolbar = ui.row();
-        right.addView(toolbar, ui.lpm(-1, -2, 0, 4, 0, 6));
+        toolbar.setPadding(ui.dp(2), ui.dp(4), ui.dp(12), ui.dp(4));
+        android.widget.HorizontalScrollView tools = new android.widget.HorizontalScrollView(a);
+        tools.setHorizontalScrollBarEnabled(false);
+        tools.addView(toolbar);
+        right.addView(tools, ui.lpm(-1, -2, 0, 0, 0, 2));
         list = new ListView(a);
         list.setDivider(null);
         list.setVerticalScrollBarEnabled(true);
