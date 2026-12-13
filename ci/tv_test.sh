@@ -108,7 +108,7 @@ pss mem_1_home_idle $PKG
 page home; key KEYCODE_DPAD_DOWN; sleep 1; shot 03_home_widget_focus
 key KEYCODE_MENU; sleep 2; shot 04_widget_menu
 tap_text "Add or remove widgets" 3; shot 05_widget_picker
-tap_text "World clock" 1; tap_text "Tip of the day" 1; tap_text "Calendar" 1; tap_text "Save" 4
+tap_text "Timers" 1; tap_text "Calendar" 1; tap_text "Sticky note" 1; tap_text "Save" 4
 shot 06_widgets_added
 key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; sleep 1; shot 07_home_rows
 
@@ -132,7 +132,8 @@ tap_text "photo.png" 5; shot 18_image_viewer; key KEYCODE_BACK
 tap_text "notes.txt" 4; shot 19_text_viewer; key KEYCODE_BACK
 tap_text "sample.zip" 3; tap_text "Extract here" 6; shot 20_after_extract
 if adb shell ls -R /sdcard/Download/AetherTest 2>/dev/null | grep -q "readme.txt"; then log "ZIP EXTRACT OK"; else log "ZIP EXTRACT: file not found"; adb shell ls -R /sdcard/Download/AetherTest >> "$OUT/steps.txt"; fi
-tap_text "clip.mp4" 7; shot 21_video_player; key KEYCODE_BACK; sleep 2
+tap_text "clip.mp4" 7; shot 21_video_player; log "video opened: $(top)"
+if top | grep -q PlayerActivity; then key KEYCODE_BACK; sleep 2; fi
 hold_text "notes.txt"; shot 22_file_menu
 tap_text "Rename" 2; adb shell input keyevent KEYCODE_MOVE_END; typ "_renamed"; tap_text "Rename" 3
 adb shell ls /sdcard/Download/AetherTest/ | tr -d '\r' | tr '\n' ' ' | sed 's/^/    folder now: /' >> "$OUT/steps.txt"; echo >> "$OUT/steps.txt"
@@ -194,7 +195,7 @@ done
 adb shell dumpsys package com.android.tv.settings 2>/dev/null | grep -iE "reset|factory" | head -20 > "$OUT/tv_settings_reset_activities.txt"
 
 # ------------------------------------------------------------------ phone setup + weather
-page settings; tap_text "Set up from phone" 4; shot 39_phone_setup_qr
+page settings; page settings; tap_text "Set up from phone" 4; shot 39_phone_setup_qr
 uidump; URL=$(grep -o 'http://[0-9.]*:8765/[a-z0-9]*' /tmp/u.xml | head -1); log "phone setup URL: $URL"
 if [ -n "$URL" ]; then
   TOKEN=${URL##*/}; adb forward tcp:8765 tcp:8765

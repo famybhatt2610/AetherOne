@@ -160,6 +160,8 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     private int lastKey;
     private long lastKeyAt;
     private boolean keyFromTab, forwarded;
+    /** The live home screen. A newer copy closes an older one, so two never stay in memory. */
+    private static java.lang.ref.WeakReference<MainActivity> live;
     /** True for the copy Android runs as the TV's Home screen (started by the HOME button). */
     private boolean homeInstance;
 
@@ -170,6 +172,9 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         super.onCreate(state);
         homeInstance = getIntent() != null && getIntent().hasCategory(Intent.CATEGORY_HOME);
         if (forwardToHomeTask()) return;
+        MainActivity prev = live == null ? null : live.get();
+        live = new java.lang.ref.WeakReference<>(this);
+        if (prev != null && prev != this && !prev.isFinishing() && !prev.isDestroyed()) prev.finish();
         final long createdAt = SystemClock.uptimeMillis();
         den = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("aether", MODE_PRIVATE);
@@ -273,6 +278,7 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         if (handOverToHome()) return;
         resumed = true;
         handler.removeCallbacks(releaseVoice);
+        handler.removeCallbacks(stopRelease);
         if (released) {
             released = false;
             for (Page p : pages) if (p instanceof AppsPage && p.view != null) ((AppsPage) p).reloadImages();
@@ -304,19 +310,35 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     /** Leaving the home screen: give memory back to the app you are watching. */
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            icons.evictAll();
-            for (int i = 0; i < pages.length; i++) {
-                if (i == current || pages[i].view == null) continue;
-                pages[i].release();
-                pages[i] = newPage(i);   // a page's fields keep its old views alive: start it fresh
-            }
-            for (Page p : pages) if (p instanceof AppsPage) ((AppsPage) p).dropImages();
-            if (current >= 0 && pages[current].view != null) dropImages(pages[current].view);
-            released = true;
-            handler.postDelayed(() -> { if (!resumed) { System.gc(); System.runFinalization(); } }, 400);
-        }
+        if (forwarded) return;
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && !resumed) releaseForBackground();
         if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) voice.release();
+    }
+
+    /**
+     * Another app is in front: give its memory back. Called from onStop too, because
+     * Android doesn't always send TRIM_MEMORY_UI_HIDDEN (for example while the
+     * Google TV HOME-button service keeps the process "important").
+     */
+    private void releaseForBackground() {
+        if (released || pages == null) return;
+        icons.evictAll();
+        for (int i = 0; i < pages.length; i++) {
+            if (i == current || pages[i].view == null) continue;
+            pages[i].release();
+            pages[i] = newPage(i);   // a page's fields keep its old views alive: start it fresh
+        }
+        for (Page p : pages) if (p instanceof AppsPage) ((AppsPage) p).dropImages();
+        if (current >= 0 && pages[current].view != null) dropImages(pages[current].view);
+        released = true;
+        handler.postDelayed(() -> { if (!resumed) { System.gc(); System.runFinalization(); } }, 400);
+    }
+
+    private final Runnable stopRelease = () -> { if (!resumed) releaseForBackground(); };
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (!forwarded && !isChangingConfigurations()) handler.postDelayed(stopRelease, 1500);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -405,9 +427,15 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
 
     @Override protected void onDestroy() {
         if (forwarded) { super.onDestroy(); return; }
+        if (live != null && live.get() == this) live = null;
         try { unregisterReceiver(pkgReceiver); } catch (Exception ignored) { }
         if (phone != null) phone.stop();
-        for (Page p : pages) p.release();
+        // Drop every page and picture, and detach our views from the window, so nothing
+        // large survives even if Android holds on to this finished screen for a while.
+        for (int i = 0; i < pages.length; i++) { pages[i].release(); pages[i] = newPage(i); }
+        icons.evictAll();
+        View c = findViewById(android.R.id.content);
+        if (c instanceof ViewGroup) ((ViewGroup) c).removeAllViews();
         handler.removeCallbacksAndMessages(null);
         timers.clear();
         voice.release();
@@ -1360,17 +1388,15 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         confirm("Factory reset the TV?",
                 "This erases EVERYTHING on the TV — apps, accounts, settings — and brings back the original Android TV software, exactly as it came from the shop. Aether One will be removed too.\n\nThe TV's own reset screen opens next and asks again before anything is erased.",
                 "Continue", () -> {
-                    Intent[] chain = {
-                            new Intent("android.settings.FACTORY_RESET"),
-                            new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.device.storage.ResetActivity"),
-                            new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.system.FactoryResetActivity"),
-                            new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), new Intent(Settings.ACTION_SETTINGS)};
-                    for (Intent i : chain) {
-                        if (openIntent(i)) {
-                            toast("If you don't see Reset here: Device Preferences / System → About → Factory reset");
-                            return;
-                        }
+                    // Android TV 11+ and Google TV: the TV's own "Factory reset" screen (it asks again).
+                    if (openIntent(new Intent("android.settings.FACTORY_RESET_TV_OEM_LINK"))) return;
+                    // Android TV 8-9: "Storage & reset".
+                    if (openIntent(new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.device.StorageResetActivity"))) {
+                        toast("Choose “Factory data reset”");
+                        return;
                     }
+                    if (openAny(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), new Intent(Settings.ACTION_SETTINGS)))
+                        toast("Choose “Factory reset” (Device Preferences / System → About)");
                 });
     }
 

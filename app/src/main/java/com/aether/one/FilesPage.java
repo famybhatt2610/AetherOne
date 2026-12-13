@@ -75,14 +75,14 @@ final class FilesPage extends Page {
         left.addView(ui.section("Storage"), ui.lpm(-2, -2, 2, 2, 0, 6));
         volumesBox = ui.col();
         left.addView(volumesBox);
+        left.addView(ui.section("Phone"), ui.lpm(-2, -2, 2, 14, 0, 6));
+        left.addView(ui.button("Phone transfer", "phone", true, v -> startTransfer()), ui.lpm(-1, -2, 0, 0, 0, 0));
         left.addView(ui.section("Places"), ui.lpm(-2, -2, 2, 14, 0, 6));
         String[][] places = {{"Download", "download"}, {"Movies", "video"}, {"Music", "audio"}, {"Pictures", "image"}, {"DCIM", "image"}, {"Documents", "text"}};
         for (final String[] pl : places) {
             TextView b = ui.button(pl[0], pl[1], false, v -> open(new File(Environment.getExternalStorageDirectory(), pl[0])));
             left.addView(b, ui.lpm(-1, -2, 0, 0, 0, 8));
         }
-        left.addView(ui.section("Phone"), ui.lpm(-2, -2, 2, 14, 0, 6));
-        left.addView(ui.button("Phone transfer", "phone", true, v -> startTransfer()), ui.lpm(-1, -2, 0, 0, 0, 0));
         root.addView(leftScroll, ui.lp(230, -1));
         leftScroll.addView(left);
 
