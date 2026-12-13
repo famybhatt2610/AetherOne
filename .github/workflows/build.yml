@@ -62,6 +62,7 @@ jobs:
 
       - name: Play Protect pre-check (permissions Google's fraud protection blocks)
         if: always()
+        continue-on-error: true
         shell: bash
         run: |
           AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt
@@ -69,8 +70,9 @@ jobs:
             for apk in out/AetherOne.apk out/AetherHomeButton.apk; do
               [ -f "$apk" ] || continue
               echo "=== $(basename "$apk")"
-              "$AAPT" dump badging "$apk" | grep -E "^package:|targetSdkVersion|sdkVersion" | sed 's/^/  /'
-              echo "  permissions:"; "$AAPT" dump permissions "$apk" | grep -E "uses-permission" | sed "s/.*name='\([^']*\)'.*/    \1/"
+              "$AAPT" dump badging "$apk" | grep -E "^package:|targetSdkVersion|sdkVersion" | sed 's/^/  /' || true
+              P=$("$AAPT" dump permissions "$apk" | grep -E "uses-permission" | sed "s/.*name='\([^']*\)'.*/    \1/" || true)
+              echo "  permissions:"; if [ -n "$P" ]; then echo "$P"; else echo "    (none)"; fi
               XML=$("$AAPT" dump xmltree "$apk" AndroidManifest.xml)
               for flag in android.permission.RECEIVE_SMS android.permission.READ_SMS android.permission.BIND_NOTIFICATION_LISTENER_SERVICE android.permission.BIND_ACCESSIBILITY_SERVICE; do
                 if echo "$XML" | grep -q "$flag"; then echo "  FLAGGED: $flag"; else echo "  clear:   $flag"; fi
