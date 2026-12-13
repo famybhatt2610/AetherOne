@@ -1,0 +1,2 @@
+        3ba01252 com.android.tv.settings/.device.StorageResetActivity
+        3ba01252 com.android.tv.settings/.device.StorageResetActivity

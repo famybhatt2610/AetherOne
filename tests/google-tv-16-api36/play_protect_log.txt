@@ -1,0 +1,22 @@
+12-13 10:55:37.124  3583  3583 I Finsky  : [2] VerifyApps: Install-time verification requested for package com.aether.one, PackageManager id = 1, Verifier id = 433f6577-4845-4742-8268-6cc749277632
+12-13 10:55:37.128  3583  3766 I Finsky  : [88] VerifyApps: Anti-malware verification task started for package=com.aether.one
+12-13 10:55:37.146  3583  3766 I Finsky  : [88] VerifyApps: chooseScanResult for package=com.aether.one with timeout=15000ms
+12-13 10:55:37.146  3583  3683 I Finsky  : [57] VerifyApps: Starting APK Analysis scan for com.aether.one.
+12-13 10:55:37.146  3583  3683 I Finsky  : [57] VerifyApps: APK Analysis scan skipped for com.aether.one.
+12-13 10:55:37.147  3583  3766 I Finsky  : [88] VerifyApps: firstScanResult for package=com.aether.one: 0
+12-13 10:55:37.367  3583  3829 I Finsky  : [112] VerifyApps: Verification package=com.aether.one, id=1, response=0, upload_requested=false, enable_ecm=false
+12-13 10:55:37.370  3583  3829 I Finsky  : [112] VerifyApps: PAM result saving to datastore delayed for package: com.aether.one
+12-13 10:55:37.371  3583  3766 I Finsky  : [88] VerifyApps: overallScanResult for package=com.aether.one: 0
+12-13 10:55:37.371  3583  3766 I Finsky  : [88] VerifyApps: chooseScanResult returning verdict 0 for package=com.aether.one
+12-13 10:55:37.373  3583  3583 I Finsky  : [2] VerifyApps: Install-time verification complete: id=1, package_name=com.aether.one
+12-13 11:06:47.735  3583  3583 I Finsky  : [2] VerifyApps: Install-time verification requested for package com.aether.one.home, PackageManager id = 2, Verifier id = 3ba89981-8ffb-43e5-a77e-62cf95a1ee0c
+12-13 11:06:47.740  3583  7348 I Finsky  : [210] VerifyApps: Anti-malware verification task started for package=com.aether.one.home
+12-13 11:06:47.757  3583  7348 I Finsky  : [210] VerifyApps: chooseScanResult for package=com.aether.one.home with timeout=15000ms
+12-13 11:06:47.757  3583  3688 I Finsky  : [58] VerifyApps: Starting APK Analysis scan for com.aether.one.home.
+12-13 11:06:47.757  3583  3688 I Finsky  : [58] VerifyApps: APK Analysis scan skipped for com.aether.one.home.
+12-13 11:06:47.758  3583  7348 I Finsky  : [210] VerifyApps: firstScanResult for package=com.aether.one.home: 0
+12-13 11:06:48.007  3583  7351 I Finsky  : [213] VerifyApps: Verification package=com.aether.one.home, id=2, response=0, upload_requested=false, enable_ecm=false
+12-13 11:06:48.010  3583  7351 I Finsky  : [213] VerifyApps: PAM result saving to datastore delayed for package: com.aether.one.home
+12-13 11:06:48.010  3583  7348 I Finsky  : [210] VerifyApps: overallScanResult for package=com.aether.one.home: 0
+12-13 11:06:48.010  3583  7348 I Finsky  : [210] VerifyApps: chooseScanResult returning verdict 0 for package=com.aether.one.home
+12-13 11:06:48.013  3583  3583 I Finsky  : [2] VerifyApps: Install-time verification complete: id=2, package_name=com.aether.one.home

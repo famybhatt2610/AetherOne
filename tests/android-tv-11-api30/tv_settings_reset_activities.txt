@@ -1,0 +1,12 @@
+        6aef0a com.android.tv.settings/.device.StorageResetActivity filter bd82598
+        6aef0a com.android.tv.settings/.device.StorageResetActivity filter bd82598
+        6aef0a com.android.tv.settings/.device.StorageResetActivity filter e19037b
+        6aef0a com.android.tv.settings/.device.StorageResetActivity filter e19037b
+        6aef0a com.android.tv.settings/.device.StorageResetActivity filter bd82598
+      android.settings.FACTORY_RESET_TV_OEM_LINK:
+        3310a15 com.android.tv.settings/.oemlink.FactoryResetActivity filter e31e12a
+          Action: "android.settings.FACTORY_RESET_TV_OEM_LINK"
+      android.intent.action.FACTORY_RESET:
+        3310a15 com.android.tv.settings/.oemlink.FactoryResetActivity filter e53db1b
+          Action: "android.intent.action.FACTORY_RESET"
+Factory APEX packages:

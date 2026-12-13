@@ -1,0 +1,160 @@
+[10:54:36] waiting for boot
+[10:55:02] screenshot 00_stock_tv_home
+[10:55:02] stock launcher com.google.android.tvlauncher: 42351 KB
+[10:55:02] stock launcher com.google.android.leanbacklauncher: 5028 KB
+[10:55:02] video created
+total 200
+-rw-rw---- 1 root sdcard_rw 95605 2026-12-13 10:55 clip.mp4
+-rw-rw---- 1 root sdcard_rw  1000 2026-12-13 10:55 notes.txt
+-rw-rw---- 1 root sdcard_rw 95319 2026-12-13 10:55 photo.png
+-rw-rw---- 1 root sdcard_rw   278 2026-12-13 10:55 sample.zip
+[10:55:02] installing
+[10:55:03] accessibility services declared by Aether One: 0
+[10:55:12] screenshot 01_onboarding_welcome
+[10:55:14] tapped 'Hindi' at 782 828
+[10:55:18] screenshot 01b_onboarding_step2
+[10:55:19] tapped 'Skip setup' at 959 913
+[10:55:23] screenshot 02_home
+[10:55:23] memory mem_1_home_idle (com.aether.one): 26904 KB
+[10:55:30] screenshot 03_home_widget_focus
+[10:55:33] screenshot 04_widget_menu
+[10:55:34] tapped 'Add or remove widgets' at 960 729
+[10:55:38] screenshot 05_widget_picker
+[10:55:39] tapped 'Timers' at 960 666
+[10:55:41] tapped 'Calendar' at 960 762
+[10:55:43] tapped 'Sticky note' at 960 858
+[10:55:46] tapped 'Save' at 1368 992
+[10:55:50] screenshot 06_widgets_added
+[10:55:54] screenshot 07_home_rows
+[10:56:02] screenshot 08_apps_grid
+[10:56:05] screenshot 09_app_options
+[10:56:11] screenshot 10_jarvis_page
+[10:56:16] tapped 'ASK' at 530 799
+[10:56:25] screenshot 11_calc
+    answer 11_calc: ASK|IMAGE|MODE|AI SETUP|CLEAR|CONVERSATION|“25 times 48”|That's 1,200.|TRY SAYING|What's the weather tomorrow?|25 times 48|100 USD to INR|
+[10:56:32] tapped 'ASK' at 530 799
+[10:56:42] screenshot 12_units
+    answer 12_units: MODE|AI SETUP|CLEAR|CONVERSATION|“25 times 48”|That's 1,200.|“10 km to miles”|10 kilometres is 6.2137 miles.|TRY SAYING|What's the weather tomorrow?|25 times 48|100 USD to INR|
+[10:56:49] tapped 'ASK' at 530 799
+[10:56:58] screenshot 13_world_time
+    answer 13_world_time: &#10;|reCAPTCHA|Recaptcha requires verification. I'm not a robot|About this page|&#10;|&#10;|Our systems have detected unusual traffic from your computer network. This page checks to see if it's really you sending the requests, and not a robot. |Why did this happen?|&#10;|&#10;|&#10;|IP address: 57.151.87.189&#10;Time: 2026-12-13T10:56:59Z&#10;URL: https://www.google.com/search?q=current+time+in+london&amp;sei=-nkea9DnHJHR5NoPzPiAgQc&#10;|
+[10:57:07] tapped 'ASK' at 530 799
+[10:57:20] screenshot 14_currency
+    answer 14_currency: “25 times 48”|That's 1,200.|“10 km to miles”|10 kilometres is 6.2137 miles.|“time inLondonL”|Sir, London is currently 3:56 a.m.|“100 usd to inr”|100 US dollars is about 9,242 Indian rupees. (Today's reference rate: 1 USD = 92.42 INR.)|TRY SAYING|What's the weather tomorrow?|25 times 48|100 USD to INR|
+[10:57:28] tapped 'ASK' at 530 799
+[10:58:10] screenshot 15_wikipedia_ai
+    answer 15_wikipedia_ai: 10 kilometres is 6.2137 miles.|“time inLondonL”|Sir, London is currently 3:56 a.m.|“100 usd to inr”|100 US dollars is about 9,242 Indian rupees. (Today's reference rate: 1 USD = 92.42 INR.)|“Who was APJ Abdul Kalam?”|According to Wikipedia, A. P. J. Abdul Kalam: Avul Pakir Jainulabdeen Abdul Kalam was an Indian aerospace engineer and science administrator who served as president of India from 2002 to 2007. In 1997, he was awarded India's highest civilian honour, the Bharat Ratna, for his contribution to the scientific research and modernisation of defence technology in India.|Source: Wikipedia — A. P. J. Abdul Kalam|TRY SAYING|What's the weather tomorrow?|25 times 48|100 USD to INR|
+[10:58:11] memory mem_2_after_ai (com.aether.one): 31547 KB
+[10:58:17] screenshot 16_files_root
+[10:58:18] tapped 'Download' at 1128 645
+[10:58:23] tapped 'AetherTest' at 1128 369
+[10:58:26] screenshot 17_files_folder
+[10:58:27] tapped 'photo.png' at 1072 553
+[10:58:32] screenshot 18_image_viewer
+[10:58:35] tapped 'notes.txt' at 1076 461
+[10:58:39] screenshot 19_text_viewer
+[10:58:41] tapped 'sample.zip' at 1082 645
+[10:58:45] tapped 'Extract here' at 960 537
+[10:58:52] screenshot 20_after_extract
+[10:58:52] ZIP EXTRACT OK
+[10:58:53] tapped 'clip.mp4' at 1072 461
+[10:58:56] screenshot 21_video_player
+[10:58:56] video opened:     mResumedActivity: ActivityRecord{b7d430b u0 com.aether.one/.PlayerActivity t5}
+[10:59:02] long-pressed 'notes.txt'
+[10:59:04] screenshot 22_file_menu
+[10:59:05] tapped 'Rename' at 960 681
+[10:59:10] tapped 'Rename' at 1351 408
+    folder now: clip.mp4 notes.txt_renamed photo.png sample sample.zip 
+[10:59:13] screenshot 23_after_rename
+[10:59:13] phone transfer
+[10:59:15] tapped 'Phone transfer' at 324 535
+[10:59:19] screenshot 24_transfer_qr
+[10:59:20] transfer URL on screen: http://192.168.232.2:8766/vzs2tq
+[10:59:20] transfer page bytes: 3061
+[10:59:20] upload HTTP 200
+[10:59:20] download back: uploaded from phone
+[10:59:20] wrong token: 404
+[10:59:20] path escape: 404
+[10:59:23] screenshot 25_files_after_upload
+[10:59:28] screenshot 26_browser_page
+[10:59:29] tapped 'Wikipedia' at 1132 625
+[10:59:49] screenshot 27_browser_wikipedia
+[10:59:55] screenshot 28_browser_cursor
+[10:59:55] memory mem_3_browser_process (com.aether.one:web): 57819 KB
+[10:59:55] memory mem_3b_launcher_while_browsing (com.aether.one): 31272 KB
+[11:00:02] after closing browser: 0
+0 web process(es) left
+[11:00:06] screenshot 29_store
+[11:00:08] tapped 'Netflix' at 716 450
+[11:00:14] screenshot 30_store_get_netflix
+[11:00:14] after GET:     mResumedActivity: ActivityRecord{cec2711 u0 com.aether.one/.BrowserActivity t5}
+[11:00:21] screenshot 31_settings_top
+[11:00:22] tapped 'Sign in with Google' at 310 340
+[11:00:29] screenshot 32_sign_in
+[11:00:29] sign-in opened:     mResumedActivity: ActivityRecord{a9e78b6 u0 com.google.android.tungsten.setupwraith/.setup.AddAccountActivity t6}
+[11:00:38] tapped 'Cast & mirror' at 1174 689
+[11:00:41] screenshot 33_cast_help
+[11:00:48] tapped 'Bluetooth & remotes' at 742 689
+[11:00:52] bluetooth opened:     mResumedActivity: ActivityRecord{f101b6e u0 com.android.tv.settings/.MainSettings t7}
+[11:01:00] tapped 'Date & time' at 1606 1038
+[11:01:04] date opened:     mResumedActivity: ActivityRecord{a2fe471 u0 com.android.tv.settings/.system.DateTimeActivity t8}
+[11:01:19] tapped 'System update' at 742 615
+[11:01:23] system update opened:     mResumedActivity: ActivityRecord{8f5cd43 u0 com.google.android.gms/.update.SystemUpdatePanoActivity t9}
+[11:01:23] screenshot 34_system_update
+[11:01:49] screenshot 35_settings_bottom
+[11:01:50] tapped 'Clear cache' at 1174 848
+[11:01:53] tapped 'Reset' at 1366 641
+[11:01:57] screenshot 36_after_clear_cache
+[11:02:28] tapped 'Factory reset TV' at 1594 848
+[11:02:31] screenshot 37_factory_confirm
+[11:02:32] tapped 'Continue' at 1340 766
+[11:02:36] factory reset screen:     mResumedActivity: ActivityRecord{a43aeb5 u0 com.android.tv.settings/.device.StorageResetActivity t10}
+[11:02:36] screenshot 38_factory_screen
+[11:02:40] backup and restore
+[11:03:19] tapped 'Back up Aether' at 310 848
+[11:03:23] screenshot 38b_backup_saved
+    Saved to: Download folder.&#10;&#10;A factory reset erases the TV's storage, so also keep a copy on your phone (or plug in a USB drive and back up again).
+-rw-rw---- 1 root sdcard_rw 595 2026-12-13 11:03 /sdcard/Download/Aether-backup.json
+[11:03:26] tapped 'Restore backup' at 742 848
+[11:03:30] screenshot 38c_restore_list
+[11:03:31] show from phone (any phone, iPhone too)
+[11:03:43] tapped 'Show from phone' at 1606 689
+[11:03:47] screenshot 38d_show_from_phone
+[11:03:49] show URL: http://192.168.232.2:8766/2erfun
+[11:03:53] photo sent from phone: HTTP 200, now on screen:     mResumedActivity: ActivityRecord{9cd65c0 u0 com.aether.one/.ViewerActivity t5}
+[11:03:53] screenshot 38e_photo_on_tv
+[11:03:56] install a third-party app from a link
+[11:04:02] tapped 'Install from link' at 1609 205
+[11:04:09] tapped 'Download' at 1332 456
+[11:04:34] after download:     mResumedActivity: ActivityRecord{77785a7 u0 com.aether.one/.MainActivity t5}
+[11:04:34] screenshot 38f_install_from_link
+[11:04:38] probing system settings screens on this TV
+[11:04:48] tapped 'Set up from phone' at 1606 340
+[11:04:52] screenshot 39_phone_setup_qr
+[11:04:53] phone setup URL: http://192.168.232.2:8765/3eqb7m
+[11:04:53] phone setup saved: Saved! Look at your TV. You can close this page.
+[11:05:07] tapped 'ASK' at 530 799
+[11:05:22] screenshot 40_weather_tomorrow
+    answer 40_weather_tomorrow: CONVERSATION|“100 usd to inr”|100 US dollars is about 9,242 Indian rupees. (Today's reference rate: 1 USD = 92.42 INR.)|“Who was APJ Abdul Kalam?”|According to Wikipedia, A. P. J. Abdul Kalam: Avul Pakir Jainulabdeen Abdul Kalam was an Indian aerospace engineer and science administrator who served as president of India from 2002 to 2007. In 1997, he was awarded India's highest civilian honour, the Bharat Ratna, for his contribution to the scientific research and modernisation of defence technology in India.|Source: Wikipedia — A. P. J. Abdul Kalam|“weather tomorrow”|Tomorrow in Mumbai: partly cloudy, with a high of 31 and a low of 21 degrees.|TRY SAYING|What's the weather tomorrow?|25 times 48|100 USD to INR|
+[11:05:31] screenshot 41_home_with_weather
+[11:05:42] HOME (default role only):     mResumedActivity: ActivityRecord{d704e8 u0 com.google.android.tvlauncher/.HomeScreen t4}
+[11:05:43] add-on: Success
+[11:05:47] screenshot 42a_home_addon_setup
+[11:06:04] HOME with fix:     mResumedActivity: ActivityRecord{77785a7 u0 com.aether.one/.MainActivity t5}
+[11:06:04] screenshot 42_home_button_fix
+[11:06:04] every TV size: resolution and density
+[11:06:21] screenshot size_720p_home (1920x1080)
+[11:06:25] screenshot size_720p_apps (1920x1080)
+[11:06:42] screenshot size_1080p-160dpi_home (1920x1080)
+[11:06:46] screenshot size_1080p-160dpi_apps (1920x1080)
+[11:07:03] screenshot size_1080p-240dpi_home (1920x1080)
+[11:07:07] screenshot size_1080p-240dpi_apps (1920x1080)
+[11:07:24] screenshot size_4k_home (1920x1080)
+[11:07:28] screenshot size_4k_apps (1920x1080)
+[11:07:36] memory mem_6_4k_home (com.aether.one): 31413 KB
+[11:07:53] screenshot size_4k-320dpi_home (1920x1080)
+[11:07:58] screenshot size_4k-320dpi_apps (1920x1080)
+[11:08:17] memory mem_4_background (com.aether.one): 26375 KB
+[11:08:17] home screen copies in memory: Activities:        1
+[11:08:26] memory mem_5_home_again (com.aether.one): 26900 KB
+[11:08:26] result: NO_CRASH

@@ -1,0 +1,13 @@
+12-13 11:09:07.179  8968  8968 I Finsky  : [2] VerifyApps: Install-time verification requested for package com.aether.one.home, PackageManager id = 3, Verifier id = 270c1c73-92f7-4ac0-a788-776540e7e0e9
+12-13 11:09:07.198  8968  9839 I Finsky  : [435] VerifyApps: Anti-malware verification task started for package=com.aether.one.home
+12-13 11:09:07.232  8968  9839 I Finsky  : [435] VerifyApps: chooseScanResult for package=com.aether.one.home with timeout=15000ms
+12-13 11:09:07.233  8968  9003 I Finsky  : [368] VerifyApps: Starting APK Analysis scan for com.aether.one.home.
+12-13 11:09:07.233  8968  9003 I Finsky  : [368] VerifyApps: APK Analysis scan skipped for com.aether.one.home.
+12-13 11:09:07.239  8968  9839 I Finsky  : [435] VerifyApps: firstScanResult for package=com.aether.one.home: 0
+12-13 11:09:07.799  8968  9842 I Finsky  : [438] VerifyApps: Verification package=com.aether.one.home, id=3, response=0, upload_requested=false, enable_ecm=false
+12-13 11:09:07.803  8968  9842 I Finsky  : [438] VerifyApps: PAM result saving to datastore delayed for package: com.aether.one.home
+12-13 11:09:07.804  8968  9839 I Finsky  : [435] VerifyApps: overallScanResult for package=com.aether.one.home: 0
+12-13 11:09:07.804  8968  9839 I Finsky  : [435] VerifyApps: chooseScanResult returning verdict 0 for package=com.aether.one.home
+12-13 11:09:07.805  8968  9839 I Finsky  : [435] VerifyApps: Starting required split types check for com.aether.one.home.
+12-13 11:09:07.805  8968  9839 I Finsky  : [435] VerifyApps: Required split types check successful for com.aether.one.home.
+12-13 11:09:07.808  8968  8968 I Finsky  : [2] VerifyApps: Install-time verification complete: id=3, package_name=com.aether.one.home

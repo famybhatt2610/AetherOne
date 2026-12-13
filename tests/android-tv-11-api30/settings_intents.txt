@@ -1,0 +1,25 @@
+android.settings.SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.WIFI_SETTINGS =>   Activity #0:     priority=100 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.BLUETOOTH_SETTINGS => NONE
+android.settings.DISPLAY_SETTINGS => NONE
+android.settings.SOUND_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.DATE_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.LOCALE_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.INPUT_METHOD_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.ACCESSIBILITY_SETTINGS =>   Activity #0:     priority=-1 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.INTERNAL_STORAGE_SETTINGS =>   Activity #0:     priority=1 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.MANAGE_APPLICATIONS_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.SYNC_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.ADD_ACCOUNT_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.DEVICE_INFO_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.SYSTEM_UPDATE_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.DREAM_SETTINGS => NONE
+android.settings.SECURITY_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.PRIVACY_SETTINGS =>   Activity #0:     priority=-1 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.CAST_SETTINGS => NONE
+android.settings.APPLICATION_DEVELOPMENT_SETTINGS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION => NONE
+android.settings.MANAGE_UNKNOWN_APP_SOURCES =>   Activity #0:     priority=1 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 
+android.settings.FACTORY_RESET => NONE
+android.settings.TV_INPUT_SETTINGS => NONE
+com.google.android.finsky.VIEW_MY_DOWNLOADS =>   Activity #0:     priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true 

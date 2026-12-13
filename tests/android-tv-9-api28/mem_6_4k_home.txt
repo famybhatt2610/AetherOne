@@ -1,0 +1,49 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 801648 Realtime: 801648
+
+** MEMINFO in pid 8221 [com.aether.one] **
+                   Pss  Private  Private  SwapPss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------
+  Native Heap    19074    19008        0        0    24832    22563     2268
+  Dalvik Heap     3765     3288        0        0     3942     1971     1971
+ Dalvik Other      345      336        0        0                           
+        Stack       28       28        0        0                           
+       Ashmem        5        0        0        0                           
+    Other dev       12        0       12        0                           
+     .so mmap     1676      140        0        0                           
+    .apk mmap      549        0      308        0                           
+    .ttf mmap      634        0      308        0                           
+    .dex mmap     1494        4      428        0                           
+    .oat mmap     1058        0        0        0                           
+    .art mmap     2032     1600        0        0                           
+   Other mmap      114        4        0        0                           
+      Unknown      627      612        0        0                           
+        TOTAL    31413    25020     1056        0    28774    24534     4239
+ 
+ App Summary
+                       Pss(KB)
+                        ------
+           Java Heap:     4888
+         Native Heap:    19008
+                Code:     1188
+               Stack:       28
+            Graphics:        0
+       Private Other:      964
+              System:     5337
+ 
+               TOTAL:    31413       TOTAL SWAP PSS:        0
+ 
+ Objects
+               Views:      265         ViewRootImpl:        1
+         AppContexts:        4           Activities:        1
+              Assets:        5        AssetManagers:        0
+       Local Binders:       13        Proxy Binders:       29
+       Parcel memory:        4         Parcel count:       21
+    Death Recipients:        0      OpenSSL Sockets:        1
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 

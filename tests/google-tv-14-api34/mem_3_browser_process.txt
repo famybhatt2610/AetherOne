@@ -1,0 +1,50 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 376170 Realtime: 376170
+
+** MEMINFO in pid 5607 [com.aether.one:web] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    17479    17460        0       25    18428    33704    20501     2255
+  Dalvik Heap     1133     1104        0      116     2080     5509     2755     2754
+ Dalvik Other      791      788        0        2     1104                           
+        Stack      952      952        0        0      960                           
+       Ashmem      197       56        0        0      868                           
+    Other dev      248      228       16        0      484                           
+     .so mmap     3713      256      192        1    36144                           
+    .jar mmap     1557        0        0        0    30052                           
+    .apk mmap    29220      276    11644        0    56656                           
+    .ttf mmap       32        0        0        0      384                           
+    .dex mmap      238        8        0        0     1328                           
+    .oat mmap      705        0        0        0    14248                           
+    .art mmap      973      604        8      100    14796                           
+   Other mmap      811        8      128        0     3112                           
+      Unknown     4415     4412        0        0     4644                           
+        TOTAL    62708    26152    11988      244   185288    39213    23256     5009
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     1716                          16876
+         Native Heap:    17460                          18428
+                Code:    12392                         138844
+               Stack:      952                            960
+            Graphics:        0                              0
+       Private Other:     5620
+              System:    24568
+             Unknown:                                   10180
+ 
+           TOTAL PSS:    62708            TOTAL RSS:   185288       TOTAL SWAP PSS:      244
+ 
+ Objects
+               Views:       20         ViewRootImpl:        1
+         AppContexts:        6           Activities:        1
+              Assets:       19        AssetManagers:        0
+       Local Binders:       53        Proxy Binders:       45
+       Parcel memory:       11         Parcel count:       46
+    Death Recipients:        3             WebViews:        1
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 

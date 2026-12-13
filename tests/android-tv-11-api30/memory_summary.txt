@@ -1,0 +1,7 @@
+mem_1_home_idle 34719
+mem_2_after_ai 33961
+mem_3_browser_process 62965
+mem_3b_launcher_while_browsing 30734
+mem_6_4k_home 28695
+mem_4_background 27381
+mem_5_home_again 29209

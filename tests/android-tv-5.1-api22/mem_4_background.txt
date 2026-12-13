@@ -1,0 +1,34 @@
+Applications Memory Usage (kB):
+Uptime: 923860 Realtime: 923860
+
+** MEMINFO in pid 7480 [com.aether.one] **
+                   Pss  Private  Private  Swapped     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------
+  Native Heap     6043     5988        0        0    24576    15102     9473
+  Dalvik Heap     1448     1400        0        0     1647     1168      479
+ Dalvik Other      140      140        0        0                           
+        Stack      120      120        0        0                           
+    Other dev        8        0        8        0                           
+     .so mmap      898      120       80        0                           
+    .apk mmap      214        0       12        0                           
+    .ttf mmap      175        0      104        0                           
+    .dex mmap      848        0      844        0                           
+    .oat mmap     1507        0      352        0                           
+    .art mmap      930      600        0        0                           
+   Other mmap       31        4        0        0                           
+      Unknown       80       80        0        0                           
+        TOTAL    12442     8452     1400        0    26223    16270     9952
+ 
+ Objects
+               Views:       52         ViewRootImpl:        1
+         AppContexts:        3           Activities:        1
+              Assets:        2        AssetManagers:        2
+       Local Binders:       11        Proxy Binders:       18
+       Parcel memory:        4         Parcel count:       16
+    Death Recipients:        0      OpenSSL Sockets:        1
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 

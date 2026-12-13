@@ -1,0 +1,9 @@
+android=14
+sdk=34
+model=AOSP TV on x86
+Physical size: 1920x1080
+Physical density: 320
+feature:android.hardware.type.television
+feature:android.software.leanback
+feature:android.software.leanback_only
+feature:android.software.live_tv

@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.aether.one/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.aether.one/.MainActivity
+TotalTime: 1494
+WaitTime: 1508
+Complete

@@ -1,0 +1,9 @@
+out/AetherOne.apk: 1 file pushed, 0 skipped. 1036.4 MB/s (172499 bytes in 0.000s)
+Performing Push Install
+	pkg: /data/local/tmp/AetherOne.apk
+Success
+Operation not allowed: java.lang.SecurityException: Can't change android.permission.RECORD_AUDIO. It is required by the application
+Error: Unsupported argument: allow
+Operation not allowed: java.lang.SecurityException: Can't change android.permission.READ_EXTERNAL_STORAGE. It is required by the application
+Operation not allowed: java.lang.SecurityException: Can't change android.permission.WRITE_EXTERNAL_STORAGE. It is required by the application
+/system/bin/sh: cmd: not found

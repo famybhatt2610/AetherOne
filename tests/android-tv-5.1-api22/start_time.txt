@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.aether.one/.MainActivity }
+Status: ok
+Activity: com.aether.one/.MainActivity
+ThisTime: 956
+TotalTime: 956
+WaitTime: 960
+Complete
