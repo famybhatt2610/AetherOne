@@ -81,6 +81,7 @@ jobs:
           - name: android-tv-5.1-api22
             target: android-tv
             api: 22
+            sdcard: 256M   # this old emulator image has no storage without a virtual SD card
           - name: android-tv-9-api28
             target: android-tv
             api: 28
@@ -129,6 +130,7 @@ jobs:
           profile: tv_1080p
           ram-size: 2048M
           disk-size: 4096M
+          sdcard-path-or-size: ${{ matrix.sdcard }}
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true

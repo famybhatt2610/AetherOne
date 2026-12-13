@@ -46,6 +46,7 @@ final class FileOps {
         List<Volume> out = new ArrayList<>();
         File internal = Environment.getExternalStorageDirectory();
         out.add(new Volume("Internal storage", internal, false));
+        String internalPath = canonical(internal);
         File storage = new File("/storage");
         File[] list = storage.listFiles();
         if (list != null) {
@@ -54,11 +55,17 @@ final class FileOps {
             for (File f : list) {
                 String nm = f.getName();
                 if (nm.equals("emulated") || nm.equals("self") || nm.equals("sdcard0") || !f.isDirectory()) continue;
+                // Older Android also mounts the main storage under /storage (e.g. /storage/sdcard).
+                if (canonical(f).equals(internalPath)) continue;
                 if (f.canRead()) out.add(new Volume("USB / SD drive" + (n > 1 ? " " + n : "") + "  (" + nm + ")", f, true));
                 n++;
             }
         }
         return out;
+    }
+
+    private static String canonical(File f) {
+        try { return f.getCanonicalPath(); } catch (Exception e) { return f.getAbsolutePath(); }
     }
 
     static long[] space(File dir) {
