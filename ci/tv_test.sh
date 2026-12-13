@@ -132,7 +132,7 @@ tap_text "photo.png" 5; shot 18_image_viewer; key KEYCODE_BACK
 tap_text "notes.txt" 4; shot 19_text_viewer; key KEYCODE_BACK
 tap_text "sample.zip" 3; tap_text "Extract here" 6; shot 20_after_extract
 if adb shell ls -R /sdcard/Download/AetherTest 2>/dev/null | grep -q "readme.txt"; then log "ZIP EXTRACT OK"; else log "ZIP EXTRACT: file not found"; adb shell ls -R /sdcard/Download/AetherTest >> "$OUT/steps.txt"; fi
-tap_text "clip.mp4" 7; shot 21_video_player; log "video opened: $(top)"
+tap_text "clip.mp4" 3; shot 21_video_player; log "video opened: $(top)"
 if top | grep -q PlayerActivity; then key KEYCODE_BACK; sleep 2; fi
 hold_text "notes.txt"; shot 22_file_menu
 tap_text "Rename" 2; adb shell input keyevent KEYCODE_MOVE_END; typ "_renamed"; tap_text "Rename" 3

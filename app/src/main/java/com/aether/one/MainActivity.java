@@ -108,6 +108,20 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         TimerItem(long due, String what) { this.due = due; this.what = what; }
     }
 
+    /** Forwards voice events to the screen without keeping it alive. */
+    private static final class WeakVoice implements VoiceIO.Listener {
+        private final java.lang.ref.WeakReference<MainActivity> ref;
+        WeakVoice(MainActivity a) { ref = new java.lang.ref.WeakReference<>(a); }
+        private MainActivity a() { MainActivity m = ref.get(); return m == null || m.isDestroyed() ? null : m; }
+        @Override public void onListening() { MainActivity m = a(); if (m != null) m.onListening(); }
+        @Override public void onLevel(float db) { MainActivity m = a(); if (m != null) m.onLevel(db); }
+        @Override public void onPartial(String t) { MainActivity m = a(); if (m != null) m.onPartial(t); }
+        @Override public void onHeard(String t) { MainActivity m = a(); if (m != null) m.onHeard(t); }
+        @Override public void onWake(String r) { MainActivity m = a(); if (m != null) m.onWake(r); }
+        @Override public void onNothing() { MainActivity m = a(); if (m != null) m.onNothing(); }
+        @Override public void onSpoken() { MainActivity m = a(); if (m != null) m.onSpoken(); }
+    }
+
     static final class Exchange {
         final String q, a, source;
         Exchange(String q, String a, String source) { this.q = q; this.a = a; this.source = source; }
@@ -191,7 +205,9 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         home = new SmartHome(prefs);
         weather = new Weather(prefs);
         brain = new Brain(this, prefs, home, ai);
-        voice = new VoiceIO(this, this);
+        // App context + weak link: the speech services may keep their callbacks long after
+        // shutdown, and must never keep a closed home screen (and its pictures) in memory.
+        voice = new VoiceIO(getApplicationContext(), new WeakVoice(this));
         voice.setWakeWord(brain.name());
         voice.setLanguage(prefs.getString("lang", "auto"));
 
