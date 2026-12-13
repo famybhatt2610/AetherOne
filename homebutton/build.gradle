@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Optional add-on: makes the remote's HOME button open Aether One on Google TV.
+// It's a separate app because it needs Android's accessibility access, which
+// Google Play Protect blocks for sideloaded apps in some countries; Aether One
+// itself stays free of it.
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+
+android {
+    namespace 'com.aether.one.home'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.aether.one.home'
+        minSdk 21
+        targetSdk 34
+        versionCode 1000 + buildNumber
+        versionName "1.0." + buildNumber
+        resourceConfigurations += ['en']
+    }
+
+    signingConfigs {
+        aether {
+            storeFile file('../app/aether-release.jks')
+            storePassword 'aetherone'
+            keyAlias 'aether'
+            keyPassword 'aetherone'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.aether
+        }
+        debug {
+            signingConfig signingConfigs.aether
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

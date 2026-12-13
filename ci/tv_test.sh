@@ -100,6 +100,7 @@ adb shell appops set --uid $PKG MANAGE_EXTERNAL_STORAGE allow >> "$OUT/install.t
 adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE >> "$OUT/install.txt" 2>&1
 adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE >> "$OUT/install.txt" 2>&1
 cat "$OUT/install.txt"
+log "accessibility services declared by Aether One: $(adb shell dumpsys package $PKG | grep -c BIND_ACCESSIBILITY_SERVICE)"
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start_time.txt" 2>&1
 sleep 8; shot 01_onboarding_welcome
 tap_text "Hindi" 3; shot 01b_onboarding_step2
@@ -236,7 +237,9 @@ page home; sleep 4; shot 41_home_with_weather
 # ------------------------------------------------------------------ HOME button
 adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
 key KEYCODE_HOME; sleep 5; log "HOME (default role only): $(top)"
-adb shell settings put secure enabled_accessibility_services $PKG/$PKG.HomeButtonService
+ADDON="$(dirname "$APK")/AetherHomeButton.apk"
+log "add-on: $( [ -f "$ADDON" ] && adb install -r "$ADDON" 2>&1 | tail -1 || echo missing)"
+adb shell settings put secure enabled_accessibility_services com.aether.one.home/.HomeButtonService
 adb shell settings put secure accessibility_enabled 1
 sleep 4; adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5
 key KEYCODE_HOME; sleep 6; log "HOME with fix: $(top)"; shot 42_home_button_fix
@@ -261,6 +264,7 @@ log "home screen copies in memory: $(grep -m1 -o 'Activities: *[0-9]*' "$OUT/mem
 page home; sleep 5; pss mem_5_home_again $PKG
 adb logcat -d > "$OUT/logcat_full.txt" 2>&1
 adb logcat -d -b crash > "$OUT/crash_buffer.txt" 2>&1
+grep -iE "play ?protect|PackageVerif|VerifyApps|verifier" "$OUT/logcat_full.txt" | grep -i "aether" | head -40 > "$OUT/play_protect_log.txt"
 grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat_full.txt" | grep -B3 -A30 "$PKG" > "$OUT/crashes_aether.txt"
 grep -n "ANR in $PKG" "$OUT/logcat_full.txt" > "$OUT/anr_aether.txt"
 grep -E "$PKG|AndroidRuntime|System.err" "$OUT/logcat_full.txt" | grep -iE "exception|fatal|error" | head -120 > "$OUT/errors_aether.txt"

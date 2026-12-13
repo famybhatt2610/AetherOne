@@ -44,7 +44,13 @@ Open the TV's web browser and go to **famybhatt2610.github.io/AetherOne** (bookm
 
 > **Upgrading from version 3 or older:** uninstall the old Aether One once first. Version 4 uses a new permanent signing key, so from now on every update (4.0 → 4.1 and later) installs straight over the previous one, keeping your settings.
 
-**Google TV** (Chromecast with Google TV, Sony, TCL, Hisense): Google TV keeps the HOME button for its own launcher. Turn on **Settings → Jarvis & home screen → Google TV HOME fix** once. It switches on the *Aether One Home button* accessibility service, which only notices when Google's home screen opens and reads nothing else.
+**Google TV** (Chromecast with Google TV, Sony, TCL, Hisense): Google TV always sends the HOME button to its own home screen. Aether One works fully without changing that: open it from the apps row. If you want HOME to open Aether One, add the small optional **Aether One Home button** add-on (`AetherHomeButton.apk` in the same release): Settings → Jarvis & home screen → Google TV HOME fix. It only notices when Google's home screen opens, reads nothing on screen and has no internet access. It's a separate app because it needs accessibility access (see Google Play Protect below).
+
+## Google Play Protect
+- **Aether One asks for none of the permissions that Play Protect's fraud protection blocks** for sideloaded apps (reading or receiving SMS, notification access, accessibility). Every build is checked automatically; the result is in `play_protect_check.txt` on the `build-output` branch. Its permissions: internet, network state, microphone (voice), storage (file manager), install and uninstall requests (app installer, updates), all asked only when you use those features.
+- Installing any app from outside Google Play can show **"Scan app"** for an app Google hasn't seen before: choose Scan app, then Install.
+- The optional **Home button add-on** does use accessibility, so where fraud protection is active (India, Brazil, Singapore, Thailand and more) Play Protect blocks it when installed from a browser or file manager. Install it from a computer instead: `adb install AetherHomeButton.apk`, then `adb shell appops set com.aether.one.home ACCESS_RESTRICTED_SETTINGS allow`, then switch it on in Settings → Accessibility.
+- **Developer verification (2027):** Google is extending its developer check worldwide in 2027 to apps on certified devices; so far its rules name phones and tablets, not TVs. To be ready, the owner of this repository can register in the Android Developer Console: a **free limited-distribution account covers up to 50 devices** (no government ID), a full account costs $25. Registration needs a private signing key instead of the public one in this repository; open an issue and the build can be switched over.
 
 ## Accounts and sign-in
 - **Google account:** Settings → *Sign in with Google* opens the TV's own Google sign-in. Use your existing Gmail or phone number, or create a new account. This one sign-in is used by Google Play, YouTube and Cast.
@@ -117,7 +123,7 @@ Results of the build in the latest release (4.0.15, build 1015; memory is the ap
 | Another app in front | 12 MB | 25 MB | 27 MB | 25 MB | 20 MB |
 | Back on the home screen | 16 MB | 26 MB | 29 MB | 31 MB | 23 MB |
 | TV's own launcher (for comparison) | 49 MB | 41 MB | 43 MB | 61 MB | 73 MB |
-| HOME button | Android asks once which home to use | Aether One | Aether One | Aether One | Aether One (with the HOME fix) |
+| HOME button | Android asks once which home to use | Aether One (with the add-on) | Aether One (with the add-on) | Aether One (with the add-on) | Aether One (with the add-on) |
 | 4K screen, home | 17 MB | 31 MB | 29 MB | 30 MB | 24 MB |
 
 No crashes or freezes on any version, and the layout is identical on every screen setup. Memory never went above 37 MB (the limit is 40 MB). It varies by a few MB from run to run.

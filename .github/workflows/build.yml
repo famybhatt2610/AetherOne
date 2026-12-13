@@ -57,7 +57,26 @@ jobs:
           else
             echo "FAILED" > out/STATUS
           fi
+          [ -f homebutton/build/outputs/apk/release/homebutton-release.apk ] && cp homebutton/build/outputs/apk/release/homebutton-release.apk out/AetherHomeButton.apk
           echo "${GITHUB_SHA}" > out/SOURCE_COMMIT
+
+      - name: Play Protect pre-check (permissions Google's fraud protection blocks)
+        if: always()
+        shell: bash
+        run: |
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt
+          {
+            for apk in out/AetherOne.apk out/AetherHomeButton.apk; do
+              [ -f "$apk" ] || continue
+              echo "=== $(basename "$apk")"
+              "$AAPT" dump badging "$apk" | grep -E "^package:|targetSdkVersion|sdkVersion" | sed 's/^/  /'
+              echo "  permissions:"; "$AAPT" dump permissions "$apk" | grep -E "uses-permission" | sed "s/.*name='\([^']*\)'.*/    \1/"
+              XML=$("$AAPT" dump xmltree "$apk" AndroidManifest.xml)
+              for flag in android.permission.RECEIVE_SMS android.permission.READ_SMS android.permission.BIND_NOTIFICATION_LISTENER_SERVICE android.permission.BIND_ACCESSIBILITY_SERVICE; do
+                if echo "$XML" | grep -q "$flag"; then echo "  FLAGGED: $flag"; else echo "  clear:   $flag"; fi
+              done
+            done
+          } | tee out/play_protect_check.txt
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -203,6 +222,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create latest site/AetherOne.apk -R "$GITHUB_REPOSITORY" --latest \
+          ADDON=""; [ -f site/AetherHomeButton.apk ] && ADDON=site/AetherHomeButton.apk
+          gh release create latest site/AetherOne.apk $ADDON -R "$GITHUB_REPOSITORY" --latest \
             --title "Aether One 4.0.${GITHUB_RUN_NUMBER} (build $((1000 + GITHUB_RUN_NUMBER)))" \
-            --notes "Download AetherOne.apk, copy it to your Android TV and install it. Built from ${GITHUB_SHA::7}."
+            --notes "AetherOne.apk is the app: copy it to your Android TV and install it. It asks for none of the permissions Google Play Protect's fraud protection blocks. AetherHomeButton.apk is an optional add-on for Google TV that makes the remote's HOME button open Aether One (it uses accessibility access, so Play Protect may block it where fraud protection is active; install it with adb there). Built from ${GITHUB_SHA::7}."

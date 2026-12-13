@@ -1399,11 +1399,10 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
     }
 
     void returnToOriginalHome() {
-        prefs.edit().putBoolean("home_override", false).apply();
         String msg = "Aether One won't redirect the HOME button any more.\n\n"
                 + "To make the original Android TV home permanent:\n"
                 + "1.  Settings → Apps → Default apps → Home app → choose the original.\n"
-                + "2.  If you turned on the Google TV fix, switch off “Aether One Home button” in Accessibility.\n"
+                + "2.  If you added the Google TV HOME button add-on, switch it off in Accessibility (or uninstall it).\n"
                 + "3.  Or simply uninstall Aether One — the TV goes back to its original home automatically.";
         dialog().setTitle("ORIGINAL TV HOME").setMessage(msg)
                 .setPositiveButton("Open original home", (d, w) -> openOriginalHome())
@@ -2108,21 +2107,49 @@ public class MainActivity extends Activity implements VoiceIO.Listener, Brain.Ho
         }
     }
 
-    /** True when the optional HOME-button accessibility service is switched on. */
+    static final String HOME_ADDON = "com.aether.one.home";
+    static final String HOME_ADDON_URL = "https://github.com/famybhatt2610/AetherOne/releases/download/latest/AetherHomeButton.apk";
+
+    /** True when the optional Aether One Home button add-on is switched on. */
     boolean homeServiceOn() {
         try {
             String list = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            return list != null && list.contains(getPackageName() + "/");
+            return list != null && list.contains(HOME_ADDON + "/");
         } catch (Exception e) {
             return false;
         }
     }
 
+    private boolean homeAddonInstalled() {
+        try { getPackageManager().getPackageInfo(HOME_ADDON, 0); return true; } catch (Exception e) { return false; }
+    }
+
+    /**
+     * Google TV always sends the HOME button to its own home screen. Changing that needs
+     * Android's accessibility access, which Play Protect blocks for sideloaded apps in some
+     * countries (India included), so it lives in a small separate add-on and Aether One
+     * itself stays clean.
+     */
     void openHomeServiceSettings() {
-        prefs.edit().putBoolean("home_override", true).apply();
-        if (homeServiceOn()) { toast("The HOME button fix is already on"); return; }
-        toast("Open “Aether One Home button” and switch it on");
-        openAny(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        if (homeServiceOn()) { toast("The HOME button already opens Aether One"); return; }
+        if (homeAddonInstalled()) {
+            toast("Open \u201CAether One Home button\u201D and switch it on");
+            openAny(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            return;
+        }
+        String msg = "Google TV always sends the HOME button to Google's own home screen. The small, optional "
+                + "\u201CAether One Home button\u201D add-on changes that: it only notices when that screen opens and "
+                + "opens Aether One instead. It has no internet access and reads nothing on screen.\n\n"
+                + "It needs Android's accessibility access, so it's a separate app: Google Play Protect blocks sideloaded "
+                + "apps that ask for accessibility in some countries (India included), and Aether One itself never asks.\n\n"
+                + "Where Play Protect blocks it, install it from a computer instead:\n"
+                + "adb install AetherHomeButton.apk\n"
+                + "adb shell appops set " + HOME_ADDON + " ACCESS_RESTRICTED_SETTINGS allow\n"
+                + "then switch it on in Settings \u2192 Accessibility.\n\n"
+                + "Without it, Aether One works fully; open it from the apps row, or set it as Home where the TV allows.";
+        dialog().setTitle("HOME BUTTON ON GOOGLE TV").setMessage(msg)
+                .setPositiveButton("Get the add-on", (d, w) -> downloadApk(HOME_ADDON_URL))
+                .setNegativeButton("Not now", null).show();
     }
 
     // ================================================================== storage permission (file manager)

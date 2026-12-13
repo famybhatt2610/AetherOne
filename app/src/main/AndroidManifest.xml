@@ -46,6 +46,7 @@
         <package android:name="com.google.android.apps.tv.launcherx" />
         <package android:name="com.google.android.tvlauncher" />
         <package android:name="com.android.vending" />
+        <package android:name="com.aether.one.home" />
     </queries>
 
     <!-- usesCleartextTraffic: Home Assistant / local AI on the home network are usually plain http -->
@@ -117,18 +118,5 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <!-- Optional Google TV fix: HOME button opens Aether One (user enables it in Accessibility) -->
-        <service
-            android:name=".HomeButtonService"
-            android:exported="true"
-            android:label="@string/home_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/home_button_service" />
-        </service>
     </application>
 </manifest>

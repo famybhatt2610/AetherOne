@@ -40,7 +40,9 @@ final class Updater {
             String url = null;
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
-                if (a.optString("name").endsWith(".apk")) { url = a.getString("browser_download_url"); break; }
+                String n = a.optString("name");
+                if (n.equals("AetherOne.apk")) { url = a.getString("browser_download_url"); break; }
+                if (url == null && n.endsWith(".apk") && !n.contains("HomeButton")) url = a.getString("browser_download_url");
             }
             if (url == null) return new Result(null, null, "No APK in the latest release.");
             byte[] bytes = Net.bytes(url);

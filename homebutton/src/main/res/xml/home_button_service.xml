@@ -4,6 +4,6 @@
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
-    android:description="@string/home_service_desc"
+    android:description="@string/service_desc"
     android:notificationTimeout="100"
     android:packageNames="com.google.android.apps.tv.launcherx,com.google.android.tvlauncher,com.google.android.leanbacklauncher,com.amazon.tv.launcher,com.android.tv.launcher" />

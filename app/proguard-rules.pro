@@ -5,7 +5,6 @@
 -keep class com.aether.one.ViewerActivity { *; }
 -keep class com.aether.one.PlayerActivity { *; }
 -keep class com.aether.one.FilesProvider { *; }
--keep class com.aether.one.HomeButtonService { *; }
 -keep class com.aether.one.HudView { *; }
 -keep class com.aether.one.HoloView { *; }
 -allowaccessmodification

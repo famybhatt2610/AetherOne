@@ -87,7 +87,7 @@ final class SettingsPage extends Page {
         r = section("Jarvis & home screen");
         r.addView(t("jarvis", "Jarvis & AI", "AI provider, voice, smart home", v -> a.withPin(a::showSetup)));
         r.addView(t("home", "Make default Home", "Use Aether One as TV home", v -> a.askDefaultHome(true)));
-        r.addView(t("bolt", "Google TV HOME fix", a.homeServiceOn() ? "On" : "HOME button → Aether One", v -> a.openHomeServiceSettings()));
+        r.addView(t("bolt", "Google TV HOME fix", a.homeServiceOn() ? "On" : "Optional add-on", v -> a.openHomeServiceSettings()));
         r.addView(t("hide", "Hidden apps", a.hidden.size() + " hidden — show again", v -> a.unhideAll()));
         r.addView(t("lock", "PIN lock", a.prefs.getString("pin", "").isEmpty() ? "Off" : "On", v -> a.withPin(a::setPin)));
 
